@@ -725,6 +725,38 @@
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testElementCountExtendsCachedPrefixAndTracksTrailingMove
+{
+    UIBezierPath *path = [self lineWithFilledCaches];
+    CGPathElement first = [path elementAtIndex:0];
+
+    UIBezierPath *suffix = [UIBezierPath bezierPath];
+    [suffix moveToPoint:CGPointMake(20, 20)];
+    [suffix addLineToPoint:CGPointMake(30, 20)];
+    [suffix moveToPoint:CGPointMake(40, 40)];
+    [path appendPath:suffix];
+
+    // Recounting after an append should preserve the cached prefix and fill
+    // only the three new elements (each with a points block).
+    PBCacheStatistics beforeCount = [UIBezierPath mmpb_cacheStatistics];
+    XCTAssertEqual([path elementCount], 5);
+    PBCacheStatistics afterCount = [UIBezierPath mmpb_cacheStatistics];
+    XCTAssertEqual(afterCount.liveAllocations, beforeCount.liveAllocations + 6);
+    XCTAssertEqual([path elementAtIndex:0].points, first.points);
+    XCTAssertEqual([path elementAtIndex:4].type, kCGPathElementMoveToPoint);
+    XCTAssertTrue(CGPointEqualToPoint([path elementAtIndex:4].points[0], CGPointMake(40, 40)));
+    XCTAssertEqual([path elementCount], 5);
+    XCTAssertEqual([UIBezierPath mmpb_cacheStatistics].liveAllocations, afterCount.liveAllocations);
+
+    // The recount must remember that the last element is a move so UIKit's
+    // replacement of that move leaves the element count unchanged.
+    [path moveToPoint:CGPointMake(50, 50)];
+    XCTAssertEqual([path elementCount], 5);
+    XCTAssertEqual([path elementAtIndex:4].type, kCGPathElementMoveToPoint);
+    XCTAssertTrue(CGPointEqualToPoint([path elementAtIndex:4].points[0], CGPointMake(50, 50)));
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
 - (void)testArcOnEmptyPath
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
