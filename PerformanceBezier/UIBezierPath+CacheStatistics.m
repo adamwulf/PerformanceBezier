@@ -9,20 +9,21 @@
 #import "UIBezierPath+CacheStatistics.h"
 #import "UIBezierPath+CacheStatistics_Private.h"
 #import <malloc/malloc.h>
-#import <stdatomic.h>
+#import <os/lock.h>
 
-// Relaxed ordering: these are independent totals for telemetry, and no other
-// memory is published through them.
-static _Atomic(NSUInteger) sLiveBytes = 0;
-static _Atomic(NSUInteger) sLiveAllocations = 0;
+static os_unfair_lock sStatisticsLock = OS_UNFAIR_LOCK_INIT;
+static PBCacheStatistics sStatistics;
 
 void MMPBCacheStatisticsAddBlock(const void *ptr)
 {
     if (!ptr) {
         return;
     }
-    atomic_fetch_add_explicit(&sLiveBytes, malloc_size(ptr), memory_order_relaxed);
-    atomic_fetch_add_explicit(&sLiveAllocations, 1, memory_order_relaxed);
+    size_t size = malloc_size(ptr);
+    os_unfair_lock_lock(&sStatisticsLock);
+    sStatistics.liveBytes += size;
+    sStatistics.liveAllocations++;
+    os_unfair_lock_unlock(&sStatisticsLock);
 }
 
 void *MMPBCacheCalloc(size_t count, size_t size)
@@ -37,8 +38,11 @@ void MMPBCacheFree(void *ptr)
     if (!ptr) {
         return;
     }
-    atomic_fetch_sub_explicit(&sLiveBytes, malloc_size(ptr), memory_order_relaxed);
-    atomic_fetch_sub_explicit(&sLiveAllocations, 1, memory_order_relaxed);
+    size_t size = malloc_size(ptr);
+    os_unfair_lock_lock(&sStatisticsLock);
+    sStatistics.liveBytes -= size;
+    sStatistics.liveAllocations--;
+    os_unfair_lock_unlock(&sStatisticsLock);
     free(ptr);
 }
 
@@ -46,9 +50,9 @@ void MMPBCacheFree(void *ptr)
 
 + (PBCacheStatistics)mmpb_cacheStatistics
 {
-    PBCacheStatistics stats;
-    stats.liveBytes = atomic_load_explicit(&sLiveBytes, memory_order_relaxed);
-    stats.liveAllocations = atomic_load_explicit(&sLiveAllocations, memory_order_relaxed);
+    os_unfair_lock_lock(&sStatisticsLock);
+    PBCacheStatistics stats = sStatistics;
+    os_unfair_lock_unlock(&sStatisticsLock);
     return stats;
 }
 
