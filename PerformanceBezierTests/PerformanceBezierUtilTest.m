@@ -17,13 +17,36 @@
 @interface PBSubstitutingArchiverDelegate : NSObject <NSKeyedArchiverDelegate>
 @property(nonatomic, copy) BOOL (^matches)(id object);
 @property(nonatomic, strong) id replacement;
+@property(nonatomic, assign) NSUInteger substitutions;
 @end
 
 @implementation PBSubstitutingArchiverDelegate
 
 - (id)archiver:(NSKeyedArchiver *)archiver willEncodeObject:(id)object
 {
-    return self.matches(object) ? self.replacement : object;
+    if (self.matches(object)) {
+        self.substitutions += 1;
+        return self.replacement;
+    }
+    return object;
+}
+
+@end
+
+// records the classes each key is decoded with
+@interface PBRecordingUnarchiver : NSKeyedUnarchiver
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSSet<Class> *> *classesForKey;
+@end
+
+@implementation PBRecordingUnarchiver
+
+- (id)decodeObjectOfClasses:(NSSet<Class> *)classes forKey:(NSString *)key
+{
+    if (!self.classesForKey) {
+        self.classesForKey = [NSMutableDictionary dictionary];
+    }
+    self.classesForKey[key] = classes;
+    return [super decodeObjectOfClasses:classes forKey:key];
 }
 
 @end
@@ -173,6 +196,9 @@
     [archiver encodeObject:path forKey:NSKeyedArchiveRootObjectKey];
     [archiver finishEncoding];
 
+    // the archive is malformed only if exactly the one object was replaced
+    XCTAssertEqual(delegate.substitutions, 1);
+
     return [NSKeyedUnarchiver unarchivedObjectOfClasses:[NSSet setWithObjects:[UIBezierPath class], [UIColor class], nil]
                                                fromData:archiver.encodedData
                                                   error:error];
@@ -228,6 +254,28 @@
     XCTAssertEqual([path elementCount], 3);
     XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(100, 100)), @"%@", NSStringFromCGPoint([path firstPoint]));
     XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], [UIColor blackColor]);
+}
+
+// a string is allowed for the userInfo keys, and nowhere else
+- (void)testSecureDecodingAllowsStringsOnlyInUserInfo
+{
+    NSError *error = nil;
+    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:[self pathWithUserInfo] requiringSecureCoding:YES error:&error];
+    XCTAssertNil(error);
+    PBRecordingUnarchiver *unarchiver = [[PBRecordingUnarchiver alloc] initForReadingFromData:data error:&error];
+    XCTAssertNil(error);
+    UIBezierPath *path = [unarchiver decodeObjectOfClasses:[NSSet setWithObjects:[UIBezierPath class], [UIColor class], nil]
+                                                    forKey:NSKeyedArchiveRootObjectKey];
+    [unarchiver finishDecoding];
+
+    XCTAssertNotNil(path);
+    XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], [UIColor blackColor]);
+    NSSet<Class> *propertiesClasses = unarchiver.classesForKey[@"pathProperties"];
+    NSSet<Class> *userInfoClasses = unarchiver.classesForKey[@"userInfo"];
+    XCTAssertNotNil(propertiesClasses);
+    XCTAssertNotNil(userInfoClasses);
+    XCTAssertFalse([propertiesClasses containsObject:[NSString class]]);
+    XCTAssertTrue([userInfoClasses containsObject:[NSString class]]);
 }
 
 - (void)testUserInfoSecureArchiving
