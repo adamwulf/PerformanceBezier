@@ -670,10 +670,13 @@ static char BEZIER_PROPERTIES;
     if ([self isEmpty] || props.isFlat) {
         props.isFlat = NO;
     }
-    if (props.cachedElementCount) {
-        props.cachedElementCount = props.cachedElementCount + 1;
-    }
+    props.bounds = CGRectNull;
+    // an arc adds a line (or a move, on an empty path) to its start, then one
+    // curve per quarter turn or less, so forget the count: -elementCount recounts
+    props.cachedElementCount = 0;
     [self swizzle_arcWithCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
+    props.hasLastPoint = YES;
+    props.lastPoint = [self currentPoint];
 }
 - (void)swizzle_removeAllPoints
 {

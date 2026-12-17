@@ -635,4 +635,64 @@
     XCTAssertTrue([path changesPositionDuringElement:4]);
 }
 
+#pragma mark - Arcs
+
+// An arc adds more than one element: a line (or a move, on an empty path) to the
+// arc's start, then one curve per quarter turn or less. These tests fill a path's
+// caches, add an arc, and compare against a path built from the same CGPath,
+// whose caches start empty.
+
+- (UIBezierPath *)lineWithFilledCaches
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, 0)];
+    [path addLineToPoint:CGPointMake(10, 0)];
+
+    XCTAssertEqual([path elementCount], 2);
+    [path elementAtIndex:1];
+    [path bounds];
+    [path lastPoint];
+
+    return path;
+}
+
+- (void)testArcUpdatesElementCount
+{
+    UIBezierPath *path = [self lineWithFilledCaches];
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+    NSInteger expectedCount = [fresh elementCount];
+    XCTAssertGreaterThan(expectedCount, 3, @"the arc should add more than one element");
+    XCTAssertEqual([path elementCount], expectedCount);
+
+    for (NSInteger i = 0; i < [path elementCount]; i++) {
+        CGPathElement element = [path elementAtIndex:i];
+        CGPathElement expected = [fresh elementAtIndex:i];
+        XCTAssertEqual(element.type, expected.type, @"element %ld", (long)i);
+        for (NSInteger p = 0; p < [UIBezierPath numberOfPointsForElement:expected]; p++) {
+            XCTAssertTrue(CGPointEqualToPoint(element.points[p], expected.points[p]), @"element %ld point %ld", (long)i, (long)p);
+        }
+    }
+}
+
+- (void)testArcUpdatesBounds
+{
+    UIBezierPath *path = [self lineWithFilledCaches];
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+
+    CGRect expected = [[UIBezierPath bezierPathWithCGPath:path.CGPath] bounds];
+    XCTAssertTrue(CGRectEqualToRect([path bounds], expected), @"%@ should be %@", NSStringFromCGRect([path bounds]), NSStringFromCGRect(expected));
+}
+
+- (void)testArcUpdatesLastPoint
+{
+    UIBezierPath *path = [self lineWithFilledCaches];
+    // a quarter turn from angle 0 ends at the bottom of the circle, (100, 150)
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI_2 clockwise:YES];
+
+    XCTAssertEqualWithAccuracy([path lastPoint].x, 100, 0.0001);
+    XCTAssertEqualWithAccuracy([path lastPoint].y, 150, 0.0001);
+}
+
 @end
