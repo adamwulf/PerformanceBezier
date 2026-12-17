@@ -637,10 +637,10 @@
 
 #pragma mark - Arcs
 
-// An arc adds more than one element: a line (or a move, on an empty path) to the
-// arc's start, then one curve per quarter turn or less. These tests fill a path's
-// caches, change it, and compare against a path built from the same CGPath,
-// whose caches start empty.
+// An arc adds a line (or a move, on an empty path) to the arc's start, then one
+// curve per quarter turn or less, and none for an arc with no sweep. These tests
+// fill a path's caches, change it, and compare against a path built from the
+// same CGPath, whose caches start empty.
 
 - (UIBezierPath *)lineWithFilledCaches
 {
@@ -654,6 +654,15 @@
     [path lastPoint];
 
     return path;
+}
+
+- (BOOL)pathHasCurve:(UIBezierPath *)path
+{
+    __block BOOL hasCurve = NO;
+    [[UIBezierPath bezierPathWithCGPath:path.CGPath] iteratePathWithBlock:^(CGPathElement element, NSUInteger idx) {
+        hasCurve = hasCurve || element.type == kCGPathElementAddCurveToPoint;
+    }];
+    return hasCurve;
 }
 
 // Fills the count, element, bounds, first point and last point caches.
@@ -708,6 +717,7 @@
     [self fillCachesOfPath:path];
     [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI clockwise:YES];
 
+    XCTAssertTrue([self pathHasCurve:path]);
     [self assertCachesOfPathMatchCGPath:path];
 }
 
@@ -718,18 +728,58 @@
     [self fillCachesOfPath:path];
     [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI clockwise:YES];
 
+    XCTAssertTrue([self pathHasCurve:path]);
     [self assertCachesOfPathMatchCGPath:path];
+}
+
+// A progress ring at 0%: an arc with no sweep adds only a move to its start.
+- (UIBezierPath *)zeroSweepArc
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:0 clockwise:YES];
+
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+    XCTAssertEqual([fresh elementCount], 1);
+    CGPathElement move = [fresh elementAtIndex:0];
+    XCTAssertEqual(move.type, kCGPathElementMoveToPoint);
+    XCTAssertTrue(CGPointEqualToPoint(move.points[0], CGPointMake(150, 100)), @"%@", NSStringFromCGPoint(move.points[0]));
+
+    return path;
 }
 
 - (void)testZeroSweepArcOnEmptyPathThenMove
 {
-    // a progress ring at 0%: an arc with no sweep adds only a move to its start
-    UIBezierPath *path = [UIBezierPath bezierPath];
-    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:0 clockwise:YES];
+    UIBezierPath *path = [self zeroSweepArc];
     [self fillCachesOfPath:path];
     // a move right after a move replaces it, so this must not add an element
     [path moveToPoint:CGPointMake(10, 10)];
 
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
+- (void)testZeroSweepArcOnEmptyPathThenFirstPointThenMove
+{
+    UIBezierPath *path = [self zeroSweepArc];
+    // read firstPoint while the element count is still unknown
+    [path firstPoint];
+    [path moveToPoint:CGPointMake(10, 10)];
+
+    XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(10, 10)), @"%@", NSStringFromCGPoint([path firstPoint]));
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
+- (void)testMoveReplacingTheOnlyMoveOfACGPathUpdatesFirstPoint
+{
+    CGMutablePathRef cgPath = CGPathCreateMutable();
+    CGPathMoveToPoint(cgPath, NULL, 50, 50);
+    UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:cgPath];
+    CGPathRelease(cgPath);
+
+    // a path made from a CGPath has no cached element count
+    [path firstPoint];
+    [path moveToPoint:CGPointMake(10, 10)];
+
+    XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(10, 10)), @"%@", NSStringFromCGPoint([path firstPoint]));
     [self assertCachesOfPathMatchCGPath:path];
 }
 
@@ -784,6 +834,22 @@
 
     XCTAssertEqualWithAccuracy([path lastPoint].x, 100, 0.0001);
     XCTAssertEqualWithAccuracy([path lastPoint].y, 150, 0.0001);
+}
+
+- (void)testMoveAfterArchivingAPathThatEndsInAMove
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, 0)];
+    [path addLineToPoint:CGPointMake(10, 0)];
+    [path moveToPoint:CGPointMake(20, 20)];
+    XCTAssertEqual([path elementCount], 3);
+
+    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:path requiringSecureCoding:NO error:nil];
+    UIBezierPath *restored = [NSKeyedUnarchiver unarchivedObjectOfClass:[UIBezierPath class] fromData:data error:nil];
+    // UIKit replaces the trailing move instead of adding a second one
+    [restored moveToPoint:CGPointMake(30, 30)];
+
+    [self assertCachesOfPathMatchCGPath:restored];
 }
 
 - (void)testMoveAfterMoveUpdatesCachedElement

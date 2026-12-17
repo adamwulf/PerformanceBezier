@@ -542,6 +542,11 @@ static char BEZIER_PROPERTIES;
             // a move to, so update our first point
             props.firstPoint = point;
         }
+    } else if (props.hasFirstPoint && CGPointEqualToPoint([self currentPoint], props.firstPoint)) {
+        // the count is unknown, so this path may be a lone move at firstPoint that
+        // UIKit is about to replace. forget firstPoint and let -firstPoint find it;
+        // if the path only returned to its start, that costs one extra walk.
+        props.hasFirstPoint = NO;
     }
     props.bounds = CGRectNull;
     props.hasLastPoint = YES;

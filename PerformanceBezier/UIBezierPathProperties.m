@@ -105,7 +105,10 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     hasFirstPoint = [decoder decodeBoolForKey:@"pathProperties_hasFirstPoint"];
     firstPoint = [decoder decodeCGPointForKey:@"pathProperties_firstPoint"];
     tangentAtEnd = [decoder decodeFloatForKey:@"pathProperties_tangentAtEnd"];
-    cachedElementCount = [decoder decodeIntegerForKey:@"pathProperties_cachedElementCount"];
+    // the count is still archived but not restored: the moveTo swizzle needs
+    // lastAddedElementWasMoveTo too while the count is known, and that flag isn't
+    // archived. the first -elementCount recounts and sets both.
+    cachedElementCount = 0;
     CGRect val = [decoder decodeCGRectForKey:@"pathProperties_bounds"];
     if (CGRectEqualToRect(val, CGRectNull) || CGRectEqualToRect(val, CGRectZero)) {
         bounds = CGRectNull;

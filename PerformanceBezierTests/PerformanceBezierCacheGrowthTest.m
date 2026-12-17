@@ -114,7 +114,7 @@
     XCTAssertEqualWithAccuracy([path lengthOfElement:299 withAcceptableError:0.5], 1.0, 0.0001);
 }
 
-// Archiving restores cachedElementCount but starts the C-array caches fresh.
+// Archiving starts the element count and the C-array caches fresh.
 - (void)testCacheSizingAfterArchiverRoundTrip
 {
     UIBezierPath *path = [self pathWithLineSegmentCount:50 startingAt:CGPointMake(0, 0)];
