@@ -11,6 +11,7 @@
 #import "PerformanceBezier.h"
 #import "UIBezierPath+FirstLast.h"
 #import "UIBezierPath+NSOSX.h"
+#import "UIBezierPath+NSOSX_Private.h"
 #import "UIBezierPath+Uncached.h"
 #import "UIBezierPath+Util.h"
 #import <objc/runtime.h>
@@ -486,9 +487,8 @@ static char BEZIER_PROPERTIES;
     return self;
 }
 
-+ (id)swizzle_bezierPathWithCGPath:(CGPathRef)cgPath
+static void cacheCGPathFlags(UIBezierPath *path)
 {
-    UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithCGPath:cgPath];
     __block BOOL endsWithMoveTo = false;
     __block BOOL isFlat = true;
     [path iteratePathWithBlock:^(CGPathElement element, NSUInteger idx) {
@@ -497,7 +497,26 @@ static char BEZIER_PROPERTIES;
     }];
     path.pathProperties.lastAddedElementWasMoveTo = endsWithMoveTo;
     path.pathProperties.isFlat = isFlat;
+}
+
++ (id)swizzle_bezierPathWithCGPath:(CGPathRef)cgPath
+{
+    UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithCGPath:cgPath];
+    cacheCGPathFlags(path);
     return path;
+}
+
+- (void)swizzle_setCGPath:(CGPathRef)cgPath
+{
+    [self swizzle_setCGPath:cgPath];
+    [self freeCurrentElementCacheArray];
+
+    UIBezierPathProperties *oldProperties = objc_getAssociatedObject(self, &BEZIER_PROPERTIES);
+    if (oldProperties) {
+        [self resetPathProperties];
+        self.pathProperties.userInfo = oldProperties.userInfo;
+    }
+    cacheCGPathFlags(self);
 }
 
 - (void)swizzle_encodeWithCoder:(NSCoder *)aCoder
@@ -756,7 +775,9 @@ static char BEZIER_PROPERTIES;
     UIBezierPathProperties *props = [self pathProperties];
     UIBezierPath *ret = [self swizzle_copy];
     CGMutablePathRef pathRef = CGPathCreateMutableCopy(self.CGPath);
-    ret.CGPath = pathRef;
+    // The geometry is unchanged. Keep the element cache if the NSOSX copy
+    // swizzle has already duplicated it.
+    [ret swizzle_setCGPath:pathRef];
     CGPathRelease(pathRef);
     UIBezierPathProperties *retProps = [ret pathProperties];
     retProps.bounds = props.bounds;
@@ -832,6 +853,9 @@ static char BEZIER_PROPERTIES;
         [UIBezierPath mmpb_swizzleClassMethod:@selector(bezierPathWithRoundedRect:cornerRadius:)
                               withClassMethod:@selector(swizzle_bezierPathWithRoundedRect:cornerRadius:)
                                         error:&error];
+        [UIBezierPath mmpb_swizzleMethod:@selector(setCGPath:)
+                              withMethod:@selector(swizzle_setCGPath:)
+                                   error:&error];
         [UIBezierPath mmpb_swizzleMethod:@selector(moveToPoint:)
                               withMethod:@selector(swizzle_moveToPoint:)
                                    error:&error];
