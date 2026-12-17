@@ -13,6 +13,21 @@
 
 @end
 
+// encodes replacement in place of each object that matches, to build a malformed archive
+@interface PBSubstitutingArchiverDelegate : NSObject <NSKeyedArchiverDelegate>
+@property(nonatomic, copy) BOOL (^matches)(id object);
+@property(nonatomic, strong) id replacement;
+@end
+
+@implementation PBSubstitutingArchiverDelegate
+
+- (id)archiver:(NSKeyedArchiver *)archiver willEncodeObject:(id)object
+{
+    return self.matches(object) ? self.replacement : object;
+}
+
+@end
+
 @implementation PerformanceBezierUtilTest {
     BOOL _failOnWarnings;
 }
@@ -145,6 +160,74 @@
     XCTAssertEqual(cache[1000], 0);
     XCTAssertEqual(left[3].x, 250);
     XCTAssertEqual(left[3].y, 100);
+}
+
+// a path archived with replacement encoded in place of each matching object, then securely decoded
+- (UIBezierPath *)decodePath:(UIBezierPath *)path replacing:(BOOL (^)(id object))matches with:(id)replacement error:(NSError **)error
+{
+    PBSubstitutingArchiverDelegate *delegate = [[PBSubstitutingArchiverDelegate alloc] init];
+    delegate.matches = matches;
+    delegate.replacement = replacement;
+    NSKeyedArchiver *archiver = [[NSKeyedArchiver alloc] initRequiringSecureCoding:YES];
+    archiver.delegate = delegate;
+    [archiver encodeObject:path forKey:NSKeyedArchiveRootObjectKey];
+    [archiver finishEncoding];
+
+    return [NSKeyedUnarchiver unarchivedObjectOfClasses:[NSSet setWithObjects:[UIBezierPath class], [UIColor class], nil]
+                                               fromData:archiver.encodedData
+                                                  error:error];
+}
+
+- (UIBezierPath *)pathWithUserInfo
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(100, 100)];
+    [path addLineToPoint:CGPointMake(200, 100)];
+    [path addLineToPoint:CGPointMake(200, 99)];
+    [[path userInfo] setObject:[UIColor blackColor] forKey:@"color"];
+    return path;
+}
+
+- (void)testSecureDecodingSkipsAUserInfoThatIsNotADictionary
+{
+    UIBezierPath *original = [self pathWithUserInfo];
+
+    NSError *error = nil;
+    NSMutableDictionary *userInfo = [original userInfo];
+    UIBezierPath *path = [self decodePath:original
+                                replacing:^BOOL(id object) {
+                                  return object == userInfo;
+                                }
+                                     with:@"not a dictionary"
+                                    error:&error];
+
+    XCTAssertNil(error);
+    XCTAssertNotNil(path);
+    XCTAssertEqual([[path userInfo] count], 0);
+    XCTAssertEqual([path elementCount], 3);
+}
+
+- (void)testSecureDecodingSkipsPathPropertiesThatAreNotPathProperties
+{
+    UIBezierPath *original = [self pathWithUserInfo];
+    XCTAssertEqual([original elementCount], 3);
+
+    NSError *error = nil;
+    // the properties class is internal, so match it by name
+    Class propertiesClass = NSClassFromString(@"UIBezierPathProperties");
+    XCTAssertNotNil(propertiesClass);
+    UIBezierPath *path = [self decodePath:original
+                                replacing:^BOOL(id object) {
+                                  return [object isKindOfClass:propertiesClass];
+                                }
+                                     with:@"not path properties"
+                                    error:&error];
+
+    XCTAssertNil(error);
+    XCTAssertNotNil(path);
+    XCTAssertEqual([path elementCount], 3);
+    XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(100, 100)), @"%@", NSStringFromCGPoint([path firstPoint]));
+    XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], [UIColor blackColor]);
 }
 
 - (void)testUserInfoSecureArchiving

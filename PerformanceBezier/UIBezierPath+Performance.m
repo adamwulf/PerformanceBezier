@@ -464,19 +464,22 @@ static char BEZIER_PROPERTIES;
 - (id)swizzle_initWithCoder:(NSCoder *)decoder
 {
     [self swizzle_initWithCoder:decoder];
-    // NSString for the userInfo keys: secure decoding warns about a dictionary's
-    // string keys unless NSString is allowed by name
     NSSet *allowedClasses = [decoder.allowedClasses setByAddingObjectsFromArray:@[[NSMutableDictionary class],
-                                                                                  [NSString class],
                                                                                   [UIBezierPathProperties class]]];
 
-
-    UIBezierPathProperties *props = [decoder  decodeObjectOfClasses:allowedClasses forKey:@"pathProperties"];
+    // a malformed archive can hold another allowed class at either key, so each
+    // value is checked before it's used; anything else leaves fresh caches
+    id props = [decoder decodeObjectOfClasses:allowedClasses forKey:@"pathProperties"];
+    if (![props isKindOfClass:[UIBezierPathProperties class]]) {
+        props = nil;
+    }
     objc_setAssociatedObject(self, &BEZIER_PROPERTIES, props, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    NSDictionary<NSString *, NSObject<NSCoding> *> *userInfo = [decoder decodeObjectOfClasses:allowedClasses forKey:@"userInfo"];
-
-    if (userInfo) {
+    // NSString for the userInfo keys: secure decoding warns about a dictionary's
+    // string keys unless NSString is allowed by name
+    NSSet *userInfoClasses = [allowedClasses setByAddingObject:[NSString class]];
+    id userInfo = [decoder decodeObjectOfClasses:userInfoClasses forKey:@"userInfo"];
+    if ([userInfo isKindOfClass:[NSDictionary class]]) {
         [[self userInfo] addEntriesFromDictionary:userInfo];
     }
 
