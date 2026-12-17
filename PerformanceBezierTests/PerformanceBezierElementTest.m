@@ -903,6 +903,44 @@
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testAppendClosedPathOntoEmptyPathUpdatesIsClosed
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    XCTAssertFalse([path isClosed]);
+
+    UIBezierPath *other = [UIBezierPath bezierPathWithRect:CGRectMake(50, 50, 10, 10)];
+    [path appendPath:other];
+
+    XCTAssertTrue([path isClosed]);
+}
+
+- (void)testAppendPathWithUncachedClosureUpdatesIsClosed
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, 0)];
+    [path addLineToPoint:CGPointMake(10, 0)];
+    XCTAssertFalse([path isClosed]);
+
+    UIBezierPath *rect = [UIBezierPath bezierPathWithRect:CGRectMake(50, 50, 10, 10)];
+    UIBezierPath *other = [UIBezierPath bezierPathWithCGPath:rect.CGPath];
+    [path appendPath:other];
+
+    XCTAssertTrue([path isClosed]);
+}
+
+- (void)testAppendOpenPathPreservesIsClosed
+{
+    UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectMake(50, 50, 10, 10)];
+    XCTAssertTrue([path isClosed]);
+
+    UIBezierPath *other = [UIBezierPath bezierPath];
+    [other moveToPoint:CGPointMake(0, 0)];
+    [other addLineToPoint:CGPointMake(10, 0)];
+    [path appendPath:other];
+
+    XCTAssertTrue([path isClosed]);
+}
+
 - (void)testMoveAfterMoveUpdatesCachedElement
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
