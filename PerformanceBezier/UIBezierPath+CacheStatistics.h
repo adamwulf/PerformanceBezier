@@ -10,10 +10,14 @@
 
 /// Process-wide totals for the memory that PerformanceBezier's per-path caches hold.
 ///
-/// Counted: the element-indexed length, total-length, position-change and subpath-range
-/// caches of every path, and the copied elements behind -elementAtIndex:. Not counted:
-/// the Objective-C objects that hold them, and flattened copies of paths (those are
-/// paths too, so their own caches are counted).
+/// Counted, one block each: a path's length, total-length, position-change and
+/// subpath-range caches, once each has been used. Also counted: the copied elements
+/// behind -elementAtIndex:, one block per element plus a second block for its points
+/// (every element type except close has points).
+///
+/// Not counted: UIKit's own storage for the path, the Objective-C objects that hold the
+/// caches, and element copies a caller owns, such as the result of +copyCGPathElement:.
+/// A cached flattened path is itself a path, so its own caches are counted.
 typedef struct PBCacheStatistics {
     /// Bytes held by live cache blocks, as malloc_size reports them.
     NSUInteger liveBytes;

@@ -288,8 +288,8 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
         [path removeAllPoints];
         PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
 
-        // frees the element cache and the three element-indexed caches;
-        // the subpath range cache keeps its storage until the path is released
+        // frees the element cache, both length caches and the position cache;
+        // removeAllPoints keeps the subpath range cache's storage for reuse
         NSInteger freedBytes = [self elementCacheBytesForLineElements:5] +
                                2 * blockSize(kCacheFloor * kLengthCacheItemSize) +
                                blockSize(kCacheFloor * sizeof(ElementPositionChange));
@@ -329,8 +329,13 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
             [path subpathRangeForElement:i];
         }
         [path length];
-        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *flat = [path bezierPathByFlatteningPath];
+        // the flattened path that `path` keeps, not a copy of it: its caches
+        // must be freed when `path` releases it
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *flat = [path bezierPathByFlatteningPathAndImmutable:YES];
+        PBCacheStatistics beforeFlat = [UIBezierPath mmpb_cacheStatistics];
         [flat length];
+        PBCacheStatistics afterFlat = [UIBezierPath mmpb_cacheStatistics];
+        XCTAssertGreaterThan(afterFlat.liveAllocations, beforeFlat.liveAllocations);
         NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *copy = [path copy];
         [copy applyTransform:CGAffineTransformMakeTranslation(10, 10)];
         [copy length];

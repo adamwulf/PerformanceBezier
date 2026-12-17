@@ -274,8 +274,9 @@ static void blockWithElement(void *info, const CGPathElement *element)
 /**
  * copies the input CGPathElement
  *
- * TODO: I currently never free the memory assigned for the points array
- * https://github.com/adamwulf/DrawKit-iOS/issues/4
+ * the caller owns both blocks of the copy and must free(ret->points) and
+ * free(ret). copies made for elementCacheArray go through copyElementForCache()
+ * instead, and freeCurrentElementCacheArray frees them.
  */
 + (CGPathElement *)copyCGPathElement:(CGPathElement *)element
 {

@@ -4,7 +4,8 @@ module PerformanceBezier {
     export *
     module * { export * }
 
-    // Private headers - not exposed in module
+    // Private headers - left out of the umbrella header, but still module
+    // members, so Swift importers can see their declarations
     private header "JRSwizzle.h"
     private header "UIBezierPath+NSOSX_Private.h"
     private header "UIBezierPath+Uncached.h"
