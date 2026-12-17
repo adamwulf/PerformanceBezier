@@ -662,12 +662,17 @@ static char BEZIER_PROPERTIES;
     if (isInvalid(center.x) || isInvalid(center.y)) {
         return;
     }
+    // an arc adds a line (or a move, on an empty path) to its start, then one
+    // curve per quarter turn or less, and none for an arc with no sweep. so the
+    // count is forgotten here, and the -elementCount that recounts it also sets
+    // lastAddedElementWasMoveTo from the path's real last element.
     UIBezierPathProperties *props = [self pathProperties];
     [props resetSubpathRangeCount];
     props.lastAddedElementWasMoveTo = NO;
     props.bezierPathByFlatteningPath = nil;
     BOOL isEmpty = [self isEmpty];
     if (isEmpty || props.isFlat) {
+        // NO even for an arc with no curve: that only costs an extra flattening pass
         props.isFlat = NO;
     }
     if (isEmpty) {
@@ -675,8 +680,6 @@ static char BEZIER_PROPERTIES;
         props.hasFirstPoint = NO;
     }
     props.bounds = CGRectNull;
-    // an arc adds a line (or a move, on an empty path) to its start, then one
-    // curve per quarter turn or less, so forget the count: -elementCount recounts
     props.cachedElementCount = 0;
     [self swizzle_arcWithCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
     props.hasLastPoint = YES;

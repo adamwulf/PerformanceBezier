@@ -174,6 +174,9 @@ static CGPathElement *copyElementForCache(const CGPathElement *element)
     CFRelease(paramPtr);
     NSInteger ret = [[params objectForKey:@"count"] integerValue];
     props.cachedElementCount = ret;
+    // the moveTo swizzle reads this flag only while the count is known, and
+    // some changes (such as an arc with no sweep) can't tell what they appended
+    props.lastAddedElementWasMoveTo = [[params objectForKey:@"lastIsMoveTo"] boolValue];
     return ret;
 }
 // helper function
@@ -183,6 +186,7 @@ void countPathElement(void *info, const CGPathElement *element)
     UIBezierPath *this = [params objectForKey:@"self"];
     NSInteger count = [[params objectForKey:@"count"] integerValue];
     [params setObject:[NSNumber numberWithInteger:(count + 1)] forKey:@"count"];
+    [params setObject:@(element->type == kCGPathElementMoveToPoint) forKey:@"lastIsMoveTo"];
     if (count == [this.elementCacheArray count]) {
         [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(element)]];
     }
@@ -319,6 +323,22 @@ static void blockWithElement(void *info, const CGPathElement *element)
     [self nsosx_swizzle_removeAllPoints];
 }
 
+- (void)nsosx_swizzle_moveToPoint:(CGPoint)point
+{
+    // UIKit replaces a trailing move instead of adding a second one, so drop a
+    // cached trailing move and let -elementAtIndex: read the new one. if that move
+    // was not the path's last element, dropping it only costs a later walk: the
+    // cache is a prefix of the path's elements either way.
+    NSMutableArray *cache = objc_getAssociatedObject(self, &ELEMENT_ARRAY);
+    CGPathElement *last = [[cache lastObject] pointerValue];
+    if (last && last->type == kCGPathElementMoveToPoint) {
+        MMPBCacheFree(last->points);
+        MMPBCacheFree(last);
+        [cache removeLastObject];
+    }
+    [self nsosx_swizzle_moveToPoint:point];
+}
+
 - (UIBezierPath *)nsosx_swizzle_copy
 {
     UIBezierPath *ret = [self nsosx_swizzle_copy];
@@ -349,6 +369,9 @@ static void blockWithElement(void *info, const CGPathElement *element)
         NSError *error = nil;
         [UIBezierPath mmpb_swizzleMethod:@selector(removeAllPoints)
                               withMethod:@selector(nsosx_swizzle_removeAllPoints)
+                                   error:&error];
+        [UIBezierPath mmpb_swizzleMethod:@selector(moveToPoint:)
+                              withMethod:@selector(nsosx_swizzle_moveToPoint:)
                                    error:&error];
         [UIBezierPath mmpb_swizzleMethod:@selector(applyTransform:)
                               withMethod:@selector(nsosx_swizzle_applyTransform:)

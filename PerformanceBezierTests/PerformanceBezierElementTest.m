@@ -721,6 +721,18 @@
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testZeroSweepArcOnEmptyPathThenMove
+{
+    // a progress ring at 0%: an arc with no sweep adds only a move to its start
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:0 clockwise:YES];
+    [self fillCachesOfPath:path];
+    // a move right after a move replaces it, so this must not add an element
+    [path moveToPoint:CGPointMake(10, 10)];
+
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
 - (void)testCloseAfterArcOnLaterSubpath
 {
     CGMutablePathRef cgPath = CGPathCreateMutable();
@@ -772,6 +784,19 @@
 
     XCTAssertEqualWithAccuracy([path lastPoint].x, 100, 0.0001);
     XCTAssertEqualWithAccuracy([path lastPoint].y, 150, 0.0001);
+}
+
+- (void)testMoveAfterMoveUpdatesCachedElement
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, 0)];
+    [path addLineToPoint:CGPointMake(10, 0)];
+    [path moveToPoint:CGPointMake(20, 20)];
+    [self fillCachesOfPath:path];
+    // UIKit replaces a trailing move instead of adding a second one
+    [path moveToPoint:CGPointMake(30, 30)];
+
+    [self assertCachesOfPathMatchCGPath:path];
 }
 
 @end
