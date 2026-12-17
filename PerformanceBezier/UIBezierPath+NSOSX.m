@@ -18,8 +18,8 @@
 
 static char ELEMENT_ARRAY;
 
-// Copies an element for elementCacheArray, counting both of its blocks in
-// +mmpb_cacheStatistics. The public +copyCGPathElement: stays uncounted, since
+// Copies an element for elementCacheArray, counting its block and, unless it is
+// a close element with no points, its points block in +mmpb_cacheStatistics. The public +copyCGPathElement: stays uncounted, since
 // its callers free the copy themselves.
 static CGPathElement *copyElementForCache(const CGPathElement *element)
 {
@@ -274,8 +274,8 @@ static void blockWithElement(void *info, const CGPathElement *element)
 /**
  * copies the input CGPathElement
  *
- * the caller owns both blocks of the copy and must free(ret->points) and
- * free(ret). copies made for elementCacheArray go through copyElementForCache()
+ * the caller owns the copy and must free(ret->points) (NULL for a close
+ * element, which has no points) and free(ret). copies made for elementCacheArray go through copyElementForCache()
  * instead, and freeCurrentElementCacheArray frees them.
  */
 + (CGPathElement *)copyCGPathElement:(CGPathElement *)element

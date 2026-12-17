@@ -67,7 +67,7 @@ Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCac
 - `UIBezierPath+CacheStatistics.{h,m}` — `+mmpb_cacheStatistics` and the counted allocators behind it.
 - `UIBezierPath+FirstLast`, `+Center`, `+Clockwise`, `+Description`, `+Equals`, `+Util` — focused helper categories.
 - `UIBezierPath+Uncached.{h,m}` — only relevant when compiled with `-DMMPreventBezierPerformance`; lets benchmarks see the un-cached path.
-- `UIBezierPath+*_Private.h`, `JRSwizzle.h`, `UIBezierPath+FirstLast.h` — private to the module, listed under `private header` (or `exclude header`, see Module layout) in `module.modulemap` and `private_header_files` in the podspec.
+- `UIBezierPath+*_Private.h`, `JRSwizzle.h`, `UIBezierPath+FirstLast.h` — internal headers, kept out of the umbrella header: listed under `private header` (or `exclude header`, see Module layout for what each still exposes) in `module.modulemap` and `private_header_files` in the podspec.
 - `PerformanceBezier.h` — umbrella header; `#define CGPointNotFound CGPointMake(CGFLOAT_MAX, CGFLOAT_MAX)` lives here.
 
 ### Module layout

@@ -332,6 +332,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
         // the flattened path that `path` keeps, not a copy of it: its caches
         // must be freed when `path` releases it
         NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *flat = [path bezierPathByFlatteningPathAndImmutable:YES];
+        XCTAssertEqual(flat, [path bezierPathByFlatteningPathAndImmutable:YES]);
         PBCacheStatistics beforeFlat = [UIBezierPath mmpb_cacheStatistics];
         [flat length];
         PBCacheStatistics afterFlat = [UIBezierPath mmpb_cacheStatistics];
