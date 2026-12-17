@@ -874,6 +874,21 @@
     [self assertCachesOfPathMatchCGPath:restored];
 }
 
+- (void)testAppendPathOntoEmptyPathUpdatesFirstPoint
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    // reading firstPoint caches a value even while the path is empty
+    [self fillCachesOfPath:path];
+
+    UIBezierPath *other = [UIBezierPath bezierPath];
+    [other moveToPoint:CGPointMake(50, 50)];
+    [other addLineToPoint:CGPointMake(60, 50)];
+    [path appendPath:other];
+
+    XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(50, 50)), @"%@", NSStringFromCGPoint([path firstPoint]));
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
 - (void)testMoveAfterMoveUpdatesCachedElement
 {
     UIBezierPath *path = [UIBezierPath bezierPath];

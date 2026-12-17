@@ -717,10 +717,15 @@ static char BEZIER_PROPERTIES;
     props.lastAddedElementWasMoveTo = NO;
     UIBezierPathProperties *bezierPathProps = [bezierPath pathProperties];
     props.bezierPathByFlatteningPath = nil;
-    if (([self isEmpty] && bezierPathProps.isFlat) || (props.isFlat && bezierPathProps.isFlat)) {
+    BOOL isEmpty = [self isEmpty];
+    if ((isEmpty && bezierPathProps.isFlat) || (props.isFlat && bezierPathProps.isFlat)) {
         props.isFlat = YES;
     } else {
         props.isFlat = NO;
+    }
+    if (isEmpty) {
+        // the appended path's start becomes the first point; -firstPoint finds it
+        props.hasFirstPoint = NO;
     }
     [self swizzle_appendPath:bezierPath];
     props.hasLastPoint = bezierPathProps.hasLastPoint;
