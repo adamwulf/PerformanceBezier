@@ -6,6 +6,7 @@ module PerformanceBezier {
 
     // Private headers - not exposed in module
     private header "JRSwizzle.h"
+    private header "UIBezierPath+CacheStatistics_Private.h"
     private header "UIBezierPath+NSOSX_Private.h"
     private header "UIBezierPath+Uncached.h"
     private header "UIBezierPath+Performance_Private.h"

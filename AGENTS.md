@@ -56,12 +56,15 @@ Mutation methods invalidate fields they touch; readers (`firstPoint`, `lastPoint
 
 Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCacheArray` (key `ELEMENT_ARRAY`) of malloc'd `CGPathElement *` to give O(1) `elementAtIndex:` lookups (CoreGraphics only exposes `CGPathApply`). This array owns its memory and is freed in `freeCurrentElementCacheArray` / on swizzled `dealloc`.
 
+`+[UIBezierPath mmpb_cacheStatistics]` (`UIBezierPath+CacheStatistics`) reports the process-wide live bytes and block count of all of these caches. Every block is counted when it is allocated and uncounted when it is freed, through `MMPBCacheCalloc` / `MMPBCacheStatisticsAddBlock` / `MMPBCacheFree` in `UIBezierPath+CacheStatistics_Private.h`.
+
 ### File map
 
 - `UIBezierPath+Performance.{h,m}` — public performance API (`firstPoint`, `lastPoint`, `length`, `tangentAtEnd`, `isClosed`, per-element length / tangent / fillBezier, `subpathRangeForElement:`, `changesPositionDuringElement:`) **and** all the swizzle implementations + `+load`.
 - `UIBezierPath+NSOSX.{h,m}` — NSBezierPath-style accessors (`elementCount`, `elementAtIndex:`, `setAssociatedPoints:atIndex:`, `iteratePathWithBlock:`, `controlPointBounds`).
 - `UIBezierPath+Ahmed.{h,m}` — flattening per Ahmad's MS thesis (cached `bezierPathByFlatteningPath`).
 - `UIBezierPath+Trim.{h,m}` — trim-by-element/T-value, plus `+subdivideBezier:intoLeft:andRight:atT:` / `…atLength:…`.
+- `UIBezierPath+CacheStatistics.{h,m}` — `+mmpb_cacheStatistics` and the counted allocators behind it.
 - `UIBezierPath+FirstLast`, `+Center`, `+Clockwise`, `+Description`, `+Equals`, `+Util` — focused helper categories.
 - `UIBezierPath+Uncached.{h,m}` — only relevant when compiled with `-DMMPreventBezierPerformance`; lets benchmarks see the un-cached path.
 - `UIBezierPath+*_Private.h`, `JRSwizzle.h`, `UIBezierPath+FirstLast.h` — private to the module, listed under `private header` in `module.modulemap` and `private_header_files` in the podspec.
@@ -75,5 +78,6 @@ Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCac
 
 - Don't introduce a `UIBezierPath` subclass — the framework's contract is "any `UIBezierPath` is fast." New caching belongs as more associated state on `UIBezierPathProperties` plus invalidation in the matching `swizzle_…` method.
 - Any new mutating swizzle must invalidate the affected cache fields **and** call the original (`[self swizzle_…]`) before returning.
+- Allocate and free cache memory with `MMPBCacheCalloc` / `MMPBCacheFree` (or `MMPBCacheStatisticsAddBlock` for a block allocated elsewhere), never bare `calloc` / `free`, so `+mmpb_cacheStatistics` stays exact. Memory a caller owns, such as the return of the public `+copyCGPathElement:`, stays uncounted.
 - Keep public/private header status in sync between `module.modulemap` and `PerformanceBezier.podspec` (`public_header_files` / `private_header_files`) when adding/moving headers.
 - Tests subclass `PerformanceBezierAbstractTest` (`PerformanceBezierTests/`) and use `@import PerformanceBezier;`.

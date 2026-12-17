@@ -8,6 +8,7 @@
 
 #import "UIBezierPath+NSOSX.h"
 #import "JRSwizzle.h"
+#import "UIBezierPath+CacheStatistics_Private.h"
 #import "UIBezierPath+NSOSX_Private.h"
 #import "UIBezierPath+Performance_Private.h"
 #import "UIBezierPath+Performance.h"
@@ -16,6 +17,17 @@
 #import <objc/runtime.h>
 
 static char ELEMENT_ARRAY;
+
+// Copies an element for elementCacheArray, counting both of its blocks in
+// +mmpb_cacheStatistics. The public +copyCGPathElement: stays uncounted, since
+// its callers free the copy themselves.
+static CGPathElement *copyElementForCache(const CGPathElement *element)
+{
+    CGPathElement *ret = [UIBezierPath copyCGPathElement:(CGPathElement *)element];
+    MMPBCacheStatisticsAddBlock(ret);
+    MMPBCacheStatisticsAddBlock(ret->points);
+    return ret;
+}
 
 @implementation UIBezierPath (NSOSX)
 
@@ -39,8 +51,8 @@ static char ELEMENT_ARRAY;
         while ([currentArray count]) {
             NSValue *val = [currentArray lastObject];
             CGPathElement *element = [val pointerValue];
-            free(element->points);
-            free(element);
+            MMPBCacheFree(element->points);
+            MMPBCacheFree(element);
             [currentArray removeLastObject];
         }
     }
@@ -52,7 +64,7 @@ static char ELEMENT_ARRAY;
     NSMutableArray *newArray = [NSMutableArray array];
     for (NSValue *val in _elementCacheArray) {
         CGPathElement *element = [val pointerValue];
-        CGPathElement *copiedElement = [UIBezierPath copyCGPathElement:element];
+        CGPathElement *copiedElement = copyElementForCache(element);
         [newArray addObject:[NSValue valueWithPointer:copiedElement]];
     }
     objc_setAssociatedObject(self, &ELEMENT_ARRAY, newArray, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -92,7 +104,7 @@ static char ELEMENT_ARRAY;
           int numberInCache = (int)[this.elementCacheArray count];
           if (!didReturn || currentIndex == [this.elementCacheArray count]) {
               if (currentIndex == numberInCache) {
-                  [this.elementCacheArray addObject:[NSValue valueWithPointer:[UIBezierPath copyCGPathElement:&element]]];
+                  [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(&element)]];
               }
               if (currentIndex == askingForIndex) {
                   returnVal = *(CGPathElement *)[[this.elementCacheArray objectAtIndex:askingForIndex] pointerValue];
@@ -172,7 +184,7 @@ void countPathElement(void *info, const CGPathElement *element)
     NSInteger count = [[params objectForKey:@"count"] integerValue];
     [params setObject:[NSNumber numberWithInteger:(count + 1)] forKey:@"count"];
     if (count == [this.elementCacheArray count]) {
-        [this.elementCacheArray addObject:[NSValue valueWithPointer:[UIBezierPath copyCGPathElement:(CGPathElement *)element]]];
+        [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(element)]];
     }
 }
 
