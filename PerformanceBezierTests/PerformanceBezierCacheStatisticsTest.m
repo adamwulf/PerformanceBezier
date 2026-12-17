@@ -80,6 +80,21 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     XCTAssertEqual(byteDelta(before, after), [self elementCacheBytesForLineElements:5]);
 }
 
+- (void)testMoveAfterMoveFreesTheCachedMove
+{
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:2];
+    [path moveToPoint:CGPointMake(20, 20)];
+    [path elementAtIndex:0];
+
+    // UIKit replaces the trailing move, so its cached copy is freed
+    PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
+    [path moveToPoint:CGPointMake(30, 30)];
+    PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
+
+    XCTAssertEqual(allocationDelta(before, after), -2);
+    XCTAssertEqual(byteDelta(before, after), -[self elementCacheBytesForLineElements:1]);
+}
+
 - (void)testElementCountCountsMixedElements
 {
     CGMutablePathRef cgPath = CGPathCreateMutable();

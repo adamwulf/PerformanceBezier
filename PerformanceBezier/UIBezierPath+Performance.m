@@ -542,6 +542,11 @@ static char BEZIER_PROPERTIES;
             // a move to, so update our first point
             props.firstPoint = point;
         }
+    } else if (props.hasFirstPoint && CGPointEqualToPoint([self currentPoint], props.firstPoint)) {
+        // the count is unknown, so this path may be a lone move at firstPoint that
+        // UIKit is about to replace. forget firstPoint and let -firstPoint find it;
+        // if the path only returned to its start, that costs one extra walk.
+        props.hasFirstPoint = NO;
     }
     props.bounds = CGRectNull;
     props.hasLastPoint = YES;
@@ -642,12 +647,11 @@ static char BEZIER_PROPERTIES;
     if (props.cachedElementCount) {
         props.cachedElementCount = props.cachedElementCount + 1;
     }
-    if (props.hasLastPoint && props.hasFirstPoint) {
-        props.lastPoint = props.firstPoint;
-    } else {
-        props.hasLastPoint = NO;
-    }
     [self swizzle_closePath];
+    // closing returns to the start of the closed subpath, which is not the path's
+    // firstPoint when the path has more than one subpath
+    props.hasLastPoint = YES;
+    props.lastPoint = [self currentPoint];
 }
 - (CGRect)swizzle_bounds
 {
@@ -663,17 +667,28 @@ static char BEZIER_PROPERTIES;
     if (isInvalid(center.x) || isInvalid(center.y)) {
         return;
     }
+    // an arc adds a line (or a move, on an empty path) to its start, then one
+    // curve per quarter turn or less, and none for an arc with no sweep. so the
+    // count is forgotten here, and the -elementCount that recounts it also sets
+    // lastAddedElementWasMoveTo from the path's real last element.
     UIBezierPathProperties *props = [self pathProperties];
     [props resetSubpathRangeCount];
     props.lastAddedElementWasMoveTo = NO;
     props.bezierPathByFlatteningPath = nil;
-    if ([self isEmpty] || props.isFlat) {
+    BOOL isEmpty = [self isEmpty];
+    if (isEmpty || props.isFlat) {
+        // NO even for an arc with no curve: that only costs an extra flattening pass
         props.isFlat = NO;
     }
-    if (props.cachedElementCount) {
-        props.cachedElementCount = props.cachedElementCount + 1;
+    if (isEmpty) {
+        // the arc's start becomes the first point; -firstPoint finds it
+        props.hasFirstPoint = NO;
     }
+    props.bounds = CGRectNull;
+    props.cachedElementCount = 0;
     [self swizzle_arcWithCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
+    props.hasLastPoint = YES;
+    props.lastPoint = [self currentPoint];
 }
 - (void)swizzle_removeAllPoints
 {

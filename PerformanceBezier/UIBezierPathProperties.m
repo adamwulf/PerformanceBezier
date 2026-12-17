@@ -106,6 +106,9 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     firstPoint = [decoder decodeCGPointForKey:@"pathProperties_firstPoint"];
     tangentAtEnd = [decoder decodeFloatForKey:@"pathProperties_tangentAtEnd"];
     cachedElementCount = [decoder decodeIntegerForKey:@"pathProperties_cachedElementCount"];
+    // the moveTo swizzle reads this with the count. archives made before it was
+    // archived decode NO, which is what they always got.
+    self.lastAddedElementWasMoveTo = [decoder decodeBoolForKey:@"pathProperties_lastAddedElementWasMoveTo"];
     CGRect val = [decoder decodeCGRectForKey:@"pathProperties_bounds"];
     if (CGRectEqualToRect(val, CGRectNull) || CGRectEqualToRect(val, CGRectZero)) {
         bounds = CGRectNull;
@@ -128,6 +131,7 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     [aCoder encodeCGPoint:firstPoint forKey:@"pathProperties_firstPoint"];
     [aCoder encodeFloat:tangentAtEnd forKey:@"pathProperties_tangentAtEnd"];
     [aCoder encodeInteger:cachedElementCount forKey:@"pathProperties_cachedElementCount"];
+    [aCoder encodeBool:self.lastAddedElementWasMoveTo forKey:@"pathProperties_lastAddedElementWasMoveTo"];
     [aCoder encodeCGRect:bounds forKey:@"pathProperties_bounds"];
 }
 
