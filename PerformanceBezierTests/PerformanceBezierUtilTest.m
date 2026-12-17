@@ -13,7 +13,59 @@
 
 @end
 
-@implementation PerformanceBezierUtilTest
+// encodes replacement in place of each object that matches, to build a malformed archive
+@interface PBSubstitutingArchiverDelegate : NSObject <NSKeyedArchiverDelegate>
+@property(nonatomic, copy) BOOL (^matches)(id object);
+@property(nonatomic, strong) id replacement;
+@property(nonatomic, assign) NSUInteger substitutions;
+@end
+
+@implementation PBSubstitutingArchiverDelegate
+
+- (id)archiver:(NSKeyedArchiver *)archiver willEncodeObject:(id)object
+{
+    if (self.matches(object)) {
+        self.substitutions += 1;
+        return self.replacement;
+    }
+    return object;
+}
+
+@end
+
+// records the classes each key is decoded with
+@interface PBRecordingUnarchiver : NSKeyedUnarchiver
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSSet<Class> *> *classesForKey;
+@end
+
+@implementation PBRecordingUnarchiver
+
+- (id)decodeObjectOfClasses:(NSSet<Class> *)classes forKey:(NSString *)key
+{
+    if (!self.classesForKey) {
+        self.classesForKey = [NSMutableDictionary dictionary];
+    }
+    self.classesForKey[key] = classes;
+    return [super decodeObjectOfClasses:classes forKey:key];
+}
+
+@end
+
+@implementation PerformanceBezierUtilTest {
+    BOOL _failOnWarnings;
+}
+
+// Foundation reports decoding a class that isn't allowed as a warning, which
+// doesn't fail the test. A test that sets _failOnWarnings fails on any warning.
+- (void)recordIssue:(XCTIssue *)issue
+{
+    if (_failOnWarnings && issue.severity == XCTIssueSeverityWarning) {
+        XCTMutableIssue *failure = [issue mutableCopy];
+        failure.severity = XCTIssueSeverityError;
+        issue = failure;
+    }
+    [super recordIssue:issue];
+}
 
 - (void)testUserInfo
 {
@@ -133,8 +185,103 @@
     XCTAssertEqual(left[3].y, 100);
 }
 
+// a path archived with replacement encoded in place of each matching object, then securely decoded
+- (UIBezierPath *)decodePath:(UIBezierPath *)path replacing:(BOOL (^)(id object))matches with:(id)replacement error:(NSError **)error
+{
+    PBSubstitutingArchiverDelegate *delegate = [[PBSubstitutingArchiverDelegate alloc] init];
+    delegate.matches = matches;
+    delegate.replacement = replacement;
+    NSKeyedArchiver *archiver = [[NSKeyedArchiver alloc] initRequiringSecureCoding:YES];
+    archiver.delegate = delegate;
+    [archiver encodeObject:path forKey:NSKeyedArchiveRootObjectKey];
+    [archiver finishEncoding];
+
+    // the archive is malformed only if exactly the one object was replaced
+    XCTAssertEqual(delegate.substitutions, 1);
+
+    return [NSKeyedUnarchiver unarchivedObjectOfClasses:[NSSet setWithObjects:[UIBezierPath class], [UIColor class], nil]
+                                               fromData:archiver.encodedData
+                                                  error:error];
+}
+
+- (UIBezierPath *)pathWithUserInfo
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(100, 100)];
+    [path addLineToPoint:CGPointMake(200, 100)];
+    [path addLineToPoint:CGPointMake(200, 99)];
+    [[path userInfo] setObject:[UIColor blackColor] forKey:@"color"];
+    return path;
+}
+
+- (void)testSecureDecodingSkipsAUserInfoThatIsNotADictionary
+{
+    UIBezierPath *original = [self pathWithUserInfo];
+
+    NSError *error = nil;
+    NSMutableDictionary *userInfo = [original userInfo];
+    UIBezierPath *path = [self decodePath:original
+                                replacing:^BOOL(id object) {
+                                  return object == userInfo;
+                                }
+                                     with:@"not a dictionary"
+                                    error:&error];
+
+    XCTAssertNil(error);
+    XCTAssertNotNil(path);
+    XCTAssertEqual([[path userInfo] count], 0);
+    XCTAssertEqual([path elementCount], 3);
+}
+
+- (void)testSecureDecodingSkipsPathPropertiesThatAreNotPathProperties
+{
+    UIBezierPath *original = [self pathWithUserInfo];
+    XCTAssertEqual([original elementCount], 3);
+
+    NSError *error = nil;
+    // the properties class is internal, so match it by name
+    Class propertiesClass = NSClassFromString(@"UIBezierPathProperties");
+    XCTAssertNotNil(propertiesClass);
+    UIBezierPath *path = [self decodePath:original
+                                replacing:^BOOL(id object) {
+                                  return [object isKindOfClass:propertiesClass];
+                                }
+                                     with:@"not path properties"
+                                    error:&error];
+
+    XCTAssertNil(error);
+    XCTAssertNotNil(path);
+    XCTAssertEqual([path elementCount], 3);
+    XCTAssertTrue(CGPointEqualToPoint([path firstPoint], CGPointMake(100, 100)), @"%@", NSStringFromCGPoint([path firstPoint]));
+    XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], [UIColor blackColor]);
+}
+
+// a string is allowed for the userInfo keys, and nowhere else
+- (void)testSecureDecodingAllowsStringsOnlyInUserInfo
+{
+    NSError *error = nil;
+    NSData *data = [NSKeyedArchiver archivedDataWithRootObject:[self pathWithUserInfo] requiringSecureCoding:YES error:&error];
+    XCTAssertNil(error);
+    PBRecordingUnarchiver *unarchiver = [[PBRecordingUnarchiver alloc] initForReadingFromData:data error:&error];
+    XCTAssertNil(error);
+    UIBezierPath *path = [unarchiver decodeObjectOfClasses:[NSSet setWithObjects:[UIBezierPath class], [UIColor class], nil]
+                                                    forKey:NSKeyedArchiveRootObjectKey];
+    [unarchiver finishDecoding];
+
+    XCTAssertNotNil(path);
+    XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], [UIColor blackColor]);
+    NSSet<Class> *propertiesClasses = unarchiver.classesForKey[@"pathProperties"];
+    NSSet<Class> *userInfoClasses = unarchiver.classesForKey[@"userInfo"];
+    XCTAssertNotNil(propertiesClasses);
+    XCTAssertNotNil(userInfoClasses);
+    XCTAssertFalse([propertiesClasses containsObject:[NSString class]]);
+    XCTAssertTrue([userInfoClasses containsObject:[NSString class]]);
+}
+
 - (void)testUserInfoSecureArchiving
 {
+    // the userInfo keys are strings, which decoding must allow by name
+    _failOnWarnings = YES;
     if (@available(iOS 11.0, *)) {
         UIBezierPath* simplePath = [UIBezierPath bezierPath];
         [simplePath moveToPoint:CGPointMake(100, 100)];

@@ -467,13 +467,19 @@ static char BEZIER_PROPERTIES;
     NSSet *allowedClasses = [decoder.allowedClasses setByAddingObjectsFromArray:@[[NSMutableDictionary class],
                                                                                   [UIBezierPathProperties class]]];
 
-
-    UIBezierPathProperties *props = [decoder  decodeObjectOfClasses:allowedClasses forKey:@"pathProperties"];
+    // a malformed archive can hold another allowed class at either key, so each
+    // value is checked before it's used; anything else leaves fresh caches
+    id props = [decoder decodeObjectOfClasses:allowedClasses forKey:@"pathProperties"];
+    if (![props isKindOfClass:[UIBezierPathProperties class]]) {
+        props = nil;
+    }
     objc_setAssociatedObject(self, &BEZIER_PROPERTIES, props, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    NSDictionary<NSString *, NSObject<NSCoding> *> *userInfo = [decoder decodeObjectOfClasses:allowedClasses forKey:@"userInfo"];
-
-    if (userInfo) {
+    // NSString for the userInfo keys: secure decoding warns about a dictionary's
+    // string keys unless NSString is allowed by name
+    NSSet *userInfoClasses = [allowedClasses setByAddingObject:[NSString class]];
+    id userInfo = [decoder decodeObjectOfClasses:userInfoClasses forKey:@"userInfo"];
+    if ([userInfo isKindOfClass:[NSDictionary class]]) {
         [[self userInfo] addEntriesFromDictionary:userInfo];
     }
 
@@ -717,10 +723,15 @@ static char BEZIER_PROPERTIES;
     props.lastAddedElementWasMoveTo = NO;
     UIBezierPathProperties *bezierPathProps = [bezierPath pathProperties];
     props.bezierPathByFlatteningPath = nil;
-    if (([self isEmpty] && bezierPathProps.isFlat) || (props.isFlat && bezierPathProps.isFlat)) {
+    BOOL isEmpty = [self isEmpty];
+    if ((isEmpty && bezierPathProps.isFlat) || (props.isFlat && bezierPathProps.isFlat)) {
         props.isFlat = YES;
     } else {
         props.isFlat = NO;
+    }
+    if (isEmpty) {
+        // the appended path's start becomes the first point; -firstPoint finds it
+        props.hasFirstPoint = NO;
     }
     [self swizzle_appendPath:bezierPath];
     props.hasLastPoint = bezierPathProps.hasLastPoint;
