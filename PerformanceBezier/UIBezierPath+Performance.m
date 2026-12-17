@@ -718,6 +718,10 @@ static char BEZIER_PROPERTIES;
 }
 - (void)swizzle_appendPath:(UIBezierPath *)bezierPath
 {
+    if ([bezierPath isEmpty]) {
+        [self swizzle_appendPath:bezierPath];
+        return;
+    }
     UIBezierPathProperties *props = [self pathProperties];
     [props resetSubpathRangeCount];
     props.bounds = CGRectNull;
