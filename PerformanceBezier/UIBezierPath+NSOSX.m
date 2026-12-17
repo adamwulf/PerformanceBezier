@@ -8,6 +8,7 @@
 
 #import "UIBezierPath+NSOSX.h"
 #import "JRSwizzle.h"
+#import "UIBezierPath+CacheStatistics_Private.h"
 #import "UIBezierPath+NSOSX_Private.h"
 #import "UIBezierPath+Performance_Private.h"
 #import "UIBezierPath+Performance.h"
@@ -16,6 +17,17 @@
 #import <objc/runtime.h>
 
 static char ELEMENT_ARRAY;
+
+// Copies an element for elementCacheArray, counting its block and, unless it is
+// a close element with no points, its points block in +mmpb_cacheStatistics. The public +copyCGPathElement: stays uncounted, since
+// its callers free the copy themselves.
+static CGPathElement *copyElementForCache(const CGPathElement *element)
+{
+    CGPathElement *ret = [UIBezierPath copyCGPathElement:(CGPathElement *)element];
+    MMPBCacheStatisticsAddBlock(ret);
+    MMPBCacheStatisticsAddBlock(ret->points);
+    return ret;
+}
 
 @implementation UIBezierPath (NSOSX)
 
@@ -39,8 +51,8 @@ static char ELEMENT_ARRAY;
         while ([currentArray count]) {
             NSValue *val = [currentArray lastObject];
             CGPathElement *element = [val pointerValue];
-            free(element->points);
-            free(element);
+            MMPBCacheFree(element->points);
+            MMPBCacheFree(element);
             [currentArray removeLastObject];
         }
     }
@@ -52,7 +64,7 @@ static char ELEMENT_ARRAY;
     NSMutableArray *newArray = [NSMutableArray array];
     for (NSValue *val in _elementCacheArray) {
         CGPathElement *element = [val pointerValue];
-        CGPathElement *copiedElement = [UIBezierPath copyCGPathElement:element];
+        CGPathElement *copiedElement = copyElementForCache(element);
         [newArray addObject:[NSValue valueWithPointer:copiedElement]];
     }
     objc_setAssociatedObject(self, &ELEMENT_ARRAY, newArray, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -92,7 +104,7 @@ static char ELEMENT_ARRAY;
           int numberInCache = (int)[this.elementCacheArray count];
           if (!didReturn || currentIndex == [this.elementCacheArray count]) {
               if (currentIndex == numberInCache) {
-                  [this.elementCacheArray addObject:[NSValue valueWithPointer:[UIBezierPath copyCGPathElement:&element]]];
+                  [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(&element)]];
               }
               if (currentIndex == askingForIndex) {
                   returnVal = *(CGPathElement *)[[this.elementCacheArray objectAtIndex:askingForIndex] pointerValue];
@@ -172,7 +184,7 @@ void countPathElement(void *info, const CGPathElement *element)
     NSInteger count = [[params objectForKey:@"count"] integerValue];
     [params setObject:[NSNumber numberWithInteger:(count + 1)] forKey:@"count"];
     if (count == [this.elementCacheArray count]) {
-        [this.elementCacheArray addObject:[NSValue valueWithPointer:[UIBezierPath copyCGPathElement:(CGPathElement *)element]]];
+        [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(element)]];
     }
 }
 
@@ -262,8 +274,9 @@ static void blockWithElement(void *info, const CGPathElement *element)
 /**
  * copies the input CGPathElement
  *
- * TODO: I currently never free the memory assigned for the points array
- * https://github.com/adamwulf/DrawKit-iOS/issues/4
+ * the caller owns the copy and must free(ret->points) (NULL for a close
+ * element, which has no points) and free(ret). copies made for elementCacheArray go through copyElementForCache()
+ * instead, and freeCurrentElementCacheArray frees them.
  */
 + (CGPathElement *)copyCGPathElement:(CGPathElement *)element
 {

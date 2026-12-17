@@ -7,6 +7,7 @@
 //
 
 #import "UIBezierPathProperties.h"
+#import "UIBezierPath+CacheStatistics_Private.h"
 
 // Initial allocation size for the lazy-grown C-array caches below.
 // The growth path doubles on overflow, so this only controls the floor
@@ -149,22 +150,22 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
 {
     @synchronized (lock) {
         if (totalLengthCacheCount > 0 && totalLengthCache){
-            free(totalLengthCache);
+            MMPBCacheFree(totalLengthCache);
             totalLengthCache = nil;
             totalLengthCacheCount = 0;
         }
         if (lengthCacheCount > 0 && elementLengthCache){
-            free(elementLengthCache);
+            MMPBCacheFree(elementLengthCache);
             elementLengthCache = nil;
             lengthCacheCount = 0;
         }
         if (elementPositionChangeCacheCount > 0 && elementPositionChangeCache){
-            free(elementPositionChangeCache);
+            MMPBCacheFree(elementPositionChangeCache);
             elementPositionChangeCache = nil;
             elementPositionChangeCacheCount = 0;
         }
         if (subpathRangesCount > 0 && subpathRanges){
-            free(subpathRanges);
+            MMPBCacheFree(subpathRanges);
             subpathRanges = nil;
             subpathRangesCount = 0;
             subpathRangesNextIndex = 0;
@@ -199,7 +200,7 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     @synchronized (lock) {
         if (lengthCacheCount == 0){
             const NSInteger DefaultCount = initialCacheSizeForElementIndex(index, cachedElementCount);
-            elementLengthCache = calloc(DefaultCount, sizeof(LengthCacheItem));
+            elementLengthCache = MMPBCacheCalloc(DefaultCount, sizeof(LengthCacheItem));
             lengthCacheCount = DefaultCount;
         } else if (index >= lengthCacheCount) {
             // increase our cache size
@@ -207,9 +208,9 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
             NSInteger oldLength = lengthCacheCount;
             const NSInteger IdealCount = pow(2, log2(index + 1) + 1);
             lengthCacheCount = MAX(lengthCacheCount * 2, IdealCount);
-            elementLengthCache = calloc(lengthCacheCount, sizeof(LengthCacheItem));
+            elementLengthCache = MMPBCacheCalloc(lengthCacheCount, sizeof(LengthCacheItem));
             memcpy(elementLengthCache, oldCache, oldLength * sizeof(LengthCacheItem));
-            free(oldCache);
+            MMPBCacheFree(oldCache);
         }
 
         elementLengthCache[index].length = length;
@@ -238,7 +239,7 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     @synchronized (lock) {
         if (totalLengthCacheCount == 0){
             const NSInteger DefaultCount = initialCacheSizeForElementIndex(index, cachedElementCount);
-            totalLengthCache = calloc(DefaultCount, sizeof(LengthCacheItem));
+            totalLengthCache = MMPBCacheCalloc(DefaultCount, sizeof(LengthCacheItem));
             totalLengthCacheCount = DefaultCount;
         } else if (index >= totalLengthCacheCount) {
             // increase our cache size
@@ -246,9 +247,9 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
             NSInteger oldLength = totalLengthCacheCount;
             const NSInteger IdealCount = pow(2, log2(index + 1) + 1);
             totalLengthCacheCount = MAX(totalLengthCacheCount * 2, IdealCount);
-            totalLengthCache = calloc(totalLengthCacheCount, sizeof(LengthCacheItem));
+            totalLengthCache = MMPBCacheCalloc(totalLengthCacheCount, sizeof(LengthCacheItem));
             memcpy(totalLengthCache, oldCache, oldLength * sizeof(LengthCacheItem));
-            free(oldCache);
+            MMPBCacheFree(oldCache);
         }
 
         totalLengthCache[index].length = length;
@@ -262,7 +263,7 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     @synchronized (lock) {
         if (elementPositionChangeCacheCount == 0){
             const NSInteger DefaultCount = initialCacheSizeForElementIndex(index, cachedElementCount);
-            elementPositionChangeCache = calloc(DefaultCount, sizeof(ElementPositionChange));
+            elementPositionChangeCache = MMPBCacheCalloc(DefaultCount, sizeof(ElementPositionChange));
             elementPositionChangeCacheCount = DefaultCount;
         } else if (index >= elementPositionChangeCacheCount) {
             // increase our cache size
@@ -270,9 +271,9 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
             NSInteger oldLength = elementPositionChangeCacheCount;
             const NSInteger IdealCount = pow(2, log2(index + 1) + 1);
             elementPositionChangeCacheCount = MAX(elementPositionChangeCacheCount * 2, IdealCount);
-            elementPositionChangeCache = calloc(elementPositionChangeCacheCount, sizeof(ElementPositionChange));
+            elementPositionChangeCache = MMPBCacheCalloc(elementPositionChangeCacheCount, sizeof(ElementPositionChange));
             memcpy(elementPositionChangeCache, oldCache, oldLength * sizeof(ElementPositionChange));
-            free(oldCache);
+            MMPBCacheFree(oldCache);
         }
 
         elementPositionChangeCache[index] = changesPosition ? kPositionChangeYes : kPositionChangeNo;
@@ -305,7 +306,7 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     @synchronized (lock) {
         if (subpathRangesCount == 0){
             const NSInteger DefaultCount = kDefaultCacheFloor;
-            subpathRanges = calloc(DefaultCount, sizeof(NSRange));
+            subpathRanges = MMPBCacheCalloc(DefaultCount, sizeof(NSRange));
             subpathRangesCount = DefaultCount;
         } else if (subpathRangesNextIndex >= subpathRangesCount) {
             // increase our cache size
@@ -313,9 +314,9 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
             NSInteger oldLength = subpathRangesCount;
             const NSInteger IdealCount = pow(2, log2(subpathRangesNextIndex + 1) + 1);
             subpathRangesCount = MAX(subpathRangesCount * 2, IdealCount);
-            subpathRanges = calloc(subpathRangesCount, sizeof(NSRange));
+            subpathRanges = MMPBCacheCalloc(subpathRangesCount, sizeof(NSRange));
             memcpy(subpathRanges, oldCache, oldLength * sizeof(NSRange));
-            free(oldCache);
+            MMPBCacheFree(oldCache);
         }
 
         subpathRanges[subpathRangesNextIndex] = range;
@@ -343,17 +344,17 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
 -(void)resetElementCaches {
     @synchronized (lock) {
         if (lengthCacheCount > 0 && elementLengthCache) {
-            free(elementLengthCache);
+            MMPBCacheFree(elementLengthCache);
             elementLengthCache = nil;
             lengthCacheCount = 0;
         }
         if (totalLengthCacheCount > 0 && totalLengthCache) {
-            free(totalLengthCache);
+            MMPBCacheFree(totalLengthCache);
             totalLengthCache = nil;
             totalLengthCacheCount = 0;
         }
         if (elementPositionChangeCacheCount > 0 && elementPositionChangeCache) {
-            free(elementPositionChangeCache);
+            MMPBCacheFree(elementPositionChangeCache);
             elementPositionChangeCache = nil;
             elementPositionChangeCacheCount = 0;
         }

@@ -8,6 +8,7 @@
 
 #define CGPointNotFound CGPointMake(CGFLOAT_MAX, CGFLOAT_MAX)
 
+#import "UIBezierPath+CacheStatistics.h"
 #import "UIBezierPath+Center.h"
 #import "UIBezierPath+Clockwise.h"
 #import "UIBezierPath+Description.h"

@@ -40,8 +40,8 @@
 + (NSInteger)numberOfPointsForElement:(CGPathElement)element;
 
 // helper method to copy a path element to a new element.
-// Note: you are responsible for calling free(yourElement.points)
-// when you are done with its return value.
+// Note: you own the returned copy. When you are done with it, call
+// free(copy->points) (NULL for a close element) and then free(copy).
 + (CGPathElement *)copyCGPathElement:(CGPathElement *)element;
 
 @end
