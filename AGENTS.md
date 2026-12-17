@@ -72,7 +72,7 @@ Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCac
 
 ### Module layout
 
-`Package.swift` exposes the entire `PerformanceBezier/` directory with `publicHeadersPath: "."`. The `module.modulemap` declares `PerformanceBezier.h` as the umbrella and explicitly marks the `_Private.h` headers, `JRSwizzle.h`, `UIBezierPath+Uncached.h`, and `UIBezierPath+FirstLast.h` as `private header` so they are excluded from the umbrella module. A `private header` is still visible to Swift importers, so `UIBezierPath+CacheStatistics_Private.h` is an `exclude header` instead: its allocators must not be callable from outside.
+`Package.swift` exposes the entire `PerformanceBezier/` directory with `publicHeadersPath: "."`. The `module.modulemap` declares `PerformanceBezier.h` as the umbrella and explicitly marks the `_Private.h` headers, `JRSwizzle.h`, `UIBezierPath+Uncached.h`, and `UIBezierPath+FirstLast.h` as `private header` so they are excluded from the umbrella module. A `private header` is still visible to Swift importers, so `UIBezierPath+CacheStatistics_Private.h` is an `exclude header` instead: its allocators must not be callable through `import PerformanceBezier`. Like every header under `publicHeadersPath`, it can still be reached by a deliberate textual `#import`.
 
 ### Conventions to preserve
 

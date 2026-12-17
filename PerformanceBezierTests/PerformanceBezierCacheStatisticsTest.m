@@ -11,7 +11,9 @@
 #import "PerformanceBezierAbstractTest.h"
 
 // The counters are process-wide and other tests' paths are live too, so every
-// test compares the counters before and after its own work.
+// test compares the counters before and after its own work. Path locals are
+// NS_VALID_UNTIL_END_OF_SCOPE: optimized ARC could otherwise release a path
+// after its last use but before the snapshot that follows it.
 
 // Matches kDefaultCacheFloor and LengthCacheItem in UIBezierPathProperties.m.
 static const size_t kCacheFloor = 16;
@@ -67,7 +69,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testElementCacheCountsEachCopiedElement
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
 
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
     [path elementAtIndex:0];
@@ -92,7 +94,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     @autoreleasepool {
         // a path made from a CGPath has no cached element count, so
         // -elementCount walks the path and fills the element cache
-        UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:cgPath];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:cgPath];
 
         PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
         XCTAssertEqual([path elementCount], 5);
@@ -117,7 +119,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testLengthOfElementCountsLengthCaches
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     [path elementAtIndex:0];
 
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
@@ -131,7 +133,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testLengthOfPathThroughElementCountsLengthCaches
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     [path elementAtIndex:0];
 
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
@@ -144,7 +146,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testChangesPositionCountsPositionCache
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     [path elementAtIndex:0];
 
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
@@ -157,7 +159,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testSubpathRangeCountsRangeCache
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     [path elementAtIndex:0];
 
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
@@ -173,7 +175,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
 
     @autoreleasepool {
-        UIBezierPath *path = [self lineWithSegmentCount:4];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
         [path changesPositionDuringElement:1];
         [self appendSegments:95 toPath:path];
         [path elementAtIndex:99];
@@ -198,7 +200,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
 
     @autoreleasepool {
-        UIBezierPath *path = [self lineWithSegmentCount:4];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
         // fills both length caches at 16 entries
         [path lengthOfElement:1 withAcceptableError:0.5];
         [self appendSegments:95 toPath:path];
@@ -222,7 +224,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testApplyTransformFreesAllCaches
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     @autoreleasepool {
         [path elementAtIndex:0];
         [path lengthOfElement:1 withAcceptableError:0.5];
@@ -248,7 +250,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 
 - (void)testCopyIsBalanced
 {
-    UIBezierPath *path = [self lineWithSegmentCount:4];
+    NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
     [path elementAtIndex:0];
     [path lengthOfElement:1 withAcceptableError:0.5];
     [path changesPositionDuringElement:1];
@@ -257,7 +259,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
 
     @autoreleasepool {
-        UIBezierPath *copy = [path copy];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *copy = [path copy];
         PBCacheStatistics during = [UIBezierPath mmpb_cacheStatistics];
 
         // a copy duplicates the element cache, and none of the other caches
@@ -276,7 +278,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
 
     @autoreleasepool {
-        UIBezierPath *path = [self lineWithSegmentCount:4];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [self lineWithSegmentCount:4];
         [path elementAtIndex:0];
         [path lengthOfElement:1 withAcceptableError:0.5];
         [path changesPositionDuringElement:1];
@@ -312,7 +314,7 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
 
     @autoreleasepool {
-        UIBezierPath *path = [UIBezierPath bezierPath];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *path = [UIBezierPath bezierPath];
         for (NSInteger s = 0; s < 20; s++) {
             [path moveToPoint:CGPointMake(s * 100, 0)];
             [path addLineToPoint:CGPointMake(s * 100 + 50, 0)];
@@ -327,9 +329,9 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
             [path subpathRangeForElement:i];
         }
         [path length];
-        UIBezierPath *flat = [path bezierPathByFlatteningPath];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *flat = [path bezierPathByFlatteningPath];
         [flat length];
-        UIBezierPath *copy = [path copy];
+        NS_VALID_UNTIL_END_OF_SCOPE UIBezierPath *copy = [path copy];
         [copy applyTransform:CGAffineTransformMakeTranslation(10, 10)];
         [copy length];
 

@@ -24,8 +24,8 @@ typedef struct PBCacheStatistics {
 @interface UIBezierPath (CacheStatistics)
 
 /// Returns the current totals for all paths in the process. Safe to call from any thread.
-/// Each field is exact on its own, but the two are read separately: while other threads
-/// allocate or free cache memory, they can reflect different sets of those changes.
+/// The fields are two independent atomic counters, read one after the other. While other
+/// threads allocate or free cache memory, each can reflect a different stage of that work.
 + (PBCacheStatistics)mmpb_cacheStatistics;
 
 @end

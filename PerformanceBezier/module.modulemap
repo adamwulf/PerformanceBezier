@@ -12,6 +12,7 @@ module PerformanceBezier {
     private header "UIBezierPath+FirstLast.h"
 
     // Excluded, not private: Swift importers still see a private header, and
-    // these allocators would let a caller corrupt +mmpb_cacheStatistics.
+    // these allocators would let a caller corrupt +mmpb_cacheStatistics. This
+    // keeps them out of the module; a textual #import can still reach the file.
     exclude header "UIBezierPath+CacheStatistics_Private.h"
 }
