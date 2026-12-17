@@ -13,7 +13,21 @@
 
 @end
 
-@implementation PerformanceBezierUtilTest
+@implementation PerformanceBezierUtilTest {
+    BOOL _failOnWarnings;
+}
+
+// Foundation reports decoding a class that isn't allowed as a warning, which
+// doesn't fail the test. A test that sets _failOnWarnings fails on any warning.
+- (void)recordIssue:(XCTIssue *)issue
+{
+    if (_failOnWarnings && issue.severity == XCTIssueSeverityWarning) {
+        XCTMutableIssue *failure = [issue mutableCopy];
+        failure.severity = XCTIssueSeverityError;
+        issue = failure;
+    }
+    [super recordIssue:issue];
+}
 
 - (void)testUserInfo
 {
@@ -135,6 +149,8 @@
 
 - (void)testUserInfoSecureArchiving
 {
+    // the userInfo keys are strings, which decoding must allow by name
+    _failOnWarnings = YES;
     if (@available(iOS 11.0, *)) {
         UIBezierPath* simplePath = [UIBezierPath bezierPath];
         [simplePath moveToPoint:CGPointMake(100, 100)];

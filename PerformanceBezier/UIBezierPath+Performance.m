@@ -464,7 +464,10 @@ static char BEZIER_PROPERTIES;
 - (id)swizzle_initWithCoder:(NSCoder *)decoder
 {
     [self swizzle_initWithCoder:decoder];
+    // NSString for the userInfo keys: secure decoding warns about a dictionary's
+    // string keys unless NSString is allowed by name
     NSSet *allowedClasses = [decoder.allowedClasses setByAddingObjectsFromArray:@[[NSMutableDictionary class],
+                                                                                  [NSString class],
                                                                                   [UIBezierPathProperties class]]];
 
 
