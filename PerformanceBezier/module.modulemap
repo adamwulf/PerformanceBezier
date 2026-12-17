@@ -6,9 +6,12 @@ module PerformanceBezier {
 
     // Private headers - not exposed in module
     private header "JRSwizzle.h"
-    private header "UIBezierPath+CacheStatistics_Private.h"
     private header "UIBezierPath+NSOSX_Private.h"
     private header "UIBezierPath+Uncached.h"
     private header "UIBezierPath+Performance_Private.h"
     private header "UIBezierPath+FirstLast.h"
+
+    // Excluded, not private: Swift importers still see a private header, and
+    // these allocators would let a caller corrupt +mmpb_cacheStatistics.
+    exclude header "UIBezierPath+CacheStatistics_Private.h"
 }

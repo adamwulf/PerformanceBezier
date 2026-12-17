@@ -56,7 +56,7 @@ Mutation methods invalidate fields they touch; readers (`firstPoint`, `lastPoint
 
 Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCacheArray` (key `ELEMENT_ARRAY`) of malloc'd `CGPathElement *` to give O(1) `elementAtIndex:` lookups (CoreGraphics only exposes `CGPathApply`). This array owns its memory and is freed in `freeCurrentElementCacheArray` / on swizzled `dealloc`.
 
-`+[UIBezierPath mmpb_cacheStatistics]` (`UIBezierPath+CacheStatistics`) reports the process-wide live bytes and block count of all of these caches. Every block is counted when it is allocated and uncounted when it is freed, through `MMPBCacheCalloc` / `MMPBCacheStatisticsAddBlock` / `MMPBCacheFree` in `UIBezierPath+CacheStatistics_Private.h`.
+`+[UIBezierPath mmpb_cacheStatistics]` (`UIBezierPath+CacheStatistics`) reports the process-wide live bytes and block count of the malloc'd cache memory: the four per-element C-array caches in `UIBezierPathProperties` and the copied `CGPathElement` / points blocks in `elementCacheArray`. Objective-C objects (the properties object, `userInfo`, the `NSMutableArray` and its `NSValue`s) are not counted; a cached `bezierPathByFlatteningPath` is a path, so its own caches are. Every block is counted when it is allocated and uncounted when it is freed, through `MMPBCacheCalloc` / `MMPBCacheStatisticsAddBlock` / `MMPBCacheFree` in `UIBezierPath+CacheStatistics_Private.h`.
 
 ### File map
 
@@ -67,12 +67,12 @@ Separately, `UIBezierPath+NSOSX` keeps an associated `NSMutableArray *elementCac
 - `UIBezierPath+CacheStatistics.{h,m}` — `+mmpb_cacheStatistics` and the counted allocators behind it.
 - `UIBezierPath+FirstLast`, `+Center`, `+Clockwise`, `+Description`, `+Equals`, `+Util` — focused helper categories.
 - `UIBezierPath+Uncached.{h,m}` — only relevant when compiled with `-DMMPreventBezierPerformance`; lets benchmarks see the un-cached path.
-- `UIBezierPath+*_Private.h`, `JRSwizzle.h`, `UIBezierPath+FirstLast.h` — private to the module, listed under `private header` in `module.modulemap` and `private_header_files` in the podspec.
+- `UIBezierPath+*_Private.h`, `JRSwizzle.h`, `UIBezierPath+FirstLast.h` — private to the module, listed under `private header` (or `exclude header`, see Module layout) in `module.modulemap` and `private_header_files` in the podspec.
 - `PerformanceBezier.h` — umbrella header; `#define CGPointNotFound CGPointMake(CGFLOAT_MAX, CGFLOAT_MAX)` lives here.
 
 ### Module layout
 
-`Package.swift` exposes the entire `PerformanceBezier/` directory with `publicHeadersPath: "."`. The `module.modulemap` declares `PerformanceBezier.h` as the umbrella and explicitly marks the `_Private.h` headers, `JRSwizzle.h`, `UIBezierPath+Uncached.h`, and `UIBezierPath+FirstLast.h` as `private header` so they are excluded from the umbrella module.
+`Package.swift` exposes the entire `PerformanceBezier/` directory with `publicHeadersPath: "."`. The `module.modulemap` declares `PerformanceBezier.h` as the umbrella and explicitly marks the `_Private.h` headers, `JRSwizzle.h`, `UIBezierPath+Uncached.h`, and `UIBezierPath+FirstLast.h` as `private header` so they are excluded from the umbrella module. A `private header` is still visible to Swift importers, so `UIBezierPath+CacheStatistics_Private.h` is an `exclude header` instead: its allocators must not be callable from outside.
 
 ### Conventions to preserve
 

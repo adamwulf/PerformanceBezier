@@ -78,6 +78,43 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     XCTAssertEqual(byteDelta(before, after), [self elementCacheBytesForLineElements:5]);
 }
 
+- (void)testElementCountCountsMixedElements
+{
+    CGMutablePathRef cgPath = CGPathCreateMutable();
+    CGPathMoveToPoint(cgPath, NULL, 0, 0);
+    CGPathAddLineToPoint(cgPath, NULL, 10, 0);
+    CGPathAddQuadCurveToPoint(cgPath, NULL, 15, 5, 10, 10);
+    CGPathAddCurveToPoint(cgPath, NULL, 5, 15, 0, 15, 0, 10);
+    CGPathCloseSubpath(cgPath);
+
+    PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
+
+    @autoreleasepool {
+        // a path made from a CGPath has no cached element count, so
+        // -elementCount walks the path and fills the element cache
+        UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:cgPath];
+
+        PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
+        XCTAssertEqual([path elementCount], 5);
+        PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
+
+        // one block per element, plus one points block for each element that
+        // has points: moveTo and lineTo 1 point, quad 2, curve 3, close none
+        NSInteger expectedBytes = 5 * blockSize(sizeof(CGPathElement)) +
+                                  2 * blockSize(sizeof(CGPoint)) +
+                                  blockSize(2 * sizeof(CGPoint)) +
+                                  blockSize(3 * sizeof(CGPoint));
+        XCTAssertEqual(allocationDelta(before, after), 9);
+        XCTAssertEqual(byteDelta(before, after), expectedBytes);
+    }
+
+    CGPathRelease(cgPath);
+
+    PBCacheStatistics released = [UIBezierPath mmpb_cacheStatistics];
+    XCTAssertEqual(released.liveAllocations, baseline.liveAllocations);
+    XCTAssertEqual(released.liveBytes, baseline.liveBytes);
+}
+
 - (void)testLengthOfElementCountsLengthCaches
 {
     UIBezierPath *path = [self lineWithSegmentCount:4];
@@ -154,6 +191,59 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
     PBCacheStatistics released = [UIBezierPath mmpb_cacheStatistics];
     XCTAssertEqual(released.liveAllocations, baseline.liveAllocations);
     XCTAssertEqual(released.liveBytes, baseline.liveBytes);
+}
+
+- (void)testGrowingLengthCachesCountsOldFreedAndNewAllocated
+{
+    PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
+
+    @autoreleasepool {
+        UIBezierPath *path = [self lineWithSegmentCount:4];
+        // fills both length caches at 16 entries
+        [path lengthOfElement:1 withAcceptableError:0.5];
+        [self appendSegments:95 toPath:path];
+        [path elementAtIndex:99];
+
+        PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
+        // index 50 is past both 16-entry caches, so the element length cache
+        // and the total length cache both grow
+        [path lengthOfElement:50 withAcceptableError:0.5];
+        PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
+
+        // every grow frees one block and allocates one larger block
+        XCTAssertEqual(allocationDelta(before, after), 0);
+        XCTAssertGreaterThan(byteDelta(before, after), 0);
+    }
+
+    PBCacheStatistics released = [UIBezierPath mmpb_cacheStatistics];
+    XCTAssertEqual(released.liveAllocations, baseline.liveAllocations);
+    XCTAssertEqual(released.liveBytes, baseline.liveBytes);
+}
+
+- (void)testApplyTransformFreesAllCaches
+{
+    UIBezierPath *path = [self lineWithSegmentCount:4];
+    @autoreleasepool {
+        [path elementAtIndex:0];
+        [path lengthOfElement:1 withAcceptableError:0.5];
+        [path changesPositionDuringElement:1];
+        [path subpathRangeForElement:1];
+    }
+
+    PBCacheStatistics before = [UIBezierPath mmpb_cacheStatistics];
+    @autoreleasepool {
+        [path applyTransform:CGAffineTransformMakeTranslation(10, 10)];
+    }
+    PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
+
+    // the transform clears the element cache and replaces the path's
+    // properties, which frees all four element-indexed caches
+    NSInteger freedBytes = [self elementCacheBytesForLineElements:5] +
+                           2 * blockSize(kCacheFloor * kLengthCacheItemSize) +
+                           blockSize(kCacheFloor * sizeof(ElementPositionChange)) +
+                           blockSize(kCacheFloor * sizeof(NSRange));
+    XCTAssertEqual(allocationDelta(before, after), -14);
+    XCTAssertEqual(byteDelta(before, after), -freedBytes);
 }
 
 - (void)testCopyIsBalanced
