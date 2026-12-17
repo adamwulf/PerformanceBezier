@@ -67,6 +67,103 @@
     [super recordIssue:issue];
 }
 
+- (void)testSetCGPathReplacesCachedGeometry
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addLineToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(30, 0) controlPoint1:CGPointMake(10, 20) controlPoint2:CGPointMake(20, 20)];
+    [path closePath];
+    NSMutableDictionary *userInfo = path.userInfo;
+    userInfo[@"key"] = @"value";
+    path.lineWidth = 7;
+
+    XCTAssertEqual(path.elementCount, 4);
+    XCTAssertFalse([path changesPositionDuringElement:1]);
+    XCTAssertEqual([path subpathRangeForElement:1].length, 4);
+    XCTAssertTrue(path.isClosed);
+    XCTAssertTrue(CGPointEqualToPoint(path.firstPoint, path.lastPoint));
+    XCTAssertGreaterThan(path.length, 30);
+    XCTAssertGreaterThan(path.bounds.size.width, 0);
+    XCTAssertGreaterThan(path.bezierPathByFlatteningPath.elementCount, 4);
+
+    UIBezierPath *line = [UIBezierPath bezierPath];
+    [line moveToPoint:CGPointMake(100, 100)];
+    [line addLineToPoint:CGPointMake(103, 104)];
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:line.CGPath];
+    path.CGPath = line.CGPath;
+
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, fresh.CGPath));
+    XCTAssertEqual(path.userInfo, userInfo);
+    XCTAssertEqualObjects(path.userInfo[@"key"], @"value");
+    XCTAssertEqual(path.lineWidth, 7);
+    XCTAssertEqual(path.elementCount, fresh.elementCount);
+    XCTAssertTrue(CGPointEqualToPoint([path elementAtIndex:1].points[0], [fresh elementAtIndex:1].points[0]));
+    XCTAssertTrue(CGPointEqualToPoint(path.firstPoint, fresh.firstPoint));
+    XCTAssertTrue(CGPointEqualToPoint(path.lastPoint, fresh.lastPoint));
+    XCTAssertEqual(path.tangentAtEnd, fresh.tangentAtEnd);
+    XCTAssertEqual(path.isClosed, fresh.isClosed);
+    XCTAssertEqual(path.isFlat, fresh.isFlat);
+    XCTAssertEqual([path changesPositionDuringElement:1], [fresh changesPositionDuringElement:1]);
+    XCTAssertTrue(NSEqualRanges([path subpathRangeForElement:1], [fresh subpathRangeForElement:1]));
+    XCTAssertEqual([path lengthOfElement:1 withAcceptableError:0.5], [fresh lengthOfElement:1 withAcceptableError:0.5]);
+    XCTAssertEqual(path.length, fresh.length);
+    XCTAssertTrue(CGRectEqualToRect(path.bounds, fresh.bounds));
+    XCTAssertTrue(CGPathEqualToPath(path.bezierPathByFlatteningPath.CGPath, fresh.bezierPathByFlatteningPath.CGPath));
+}
+
+- (void)testSetCGPathReplacesFlatElementsWithCurveOfSameCount
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addLineToPoint:CGPointMake(10, 0)];
+    XCTAssertEqual(path.length, 10);
+    XCTAssertTrue(path.isFlat);
+
+    UIBezierPath *curve = [UIBezierPath bezierPath];
+    [curve moveToPoint:CGPointMake(1, 2)];
+    [curve addCurveToPoint:CGPointMake(21, 2) controlPoint1:CGPointMake(1, 12) controlPoint2:CGPointMake(21, 12)];
+    path.CGPath = curve.CGPath;
+
+    XCTAssertEqual(path.elementCount, curve.elementCount);
+    CGPathElement element = [path elementAtIndex:1];
+    CGPathElement expected = [curve elementAtIndex:1];
+    XCTAssertEqual(element.type, expected.type);
+    if (element.type == expected.type) {
+        for (NSInteger i = 0; i < [UIBezierPath numberOfPointsForElement:expected]; i++) {
+            XCTAssertTrue(CGPointEqualToPoint(element.points[i], expected.points[i]));
+        }
+    }
+    XCTAssertFalse(path.isFlat);
+    XCTAssertEqual(path.length, curve.length);
+    XCTAssertTrue(CGPathEqualToPath(path.bezierPathByFlatteningPath.CGPath, curve.bezierPathByFlatteningPath.CGPath));
+
+    [path closePath];
+    [curve closePath];
+    XCTAssertEqual(path.elementCount, curve.elementCount);
+    XCTAssertEqual(path.length, curve.length);
+    XCTAssertTrue(CGPointEqualToPoint(path.lastPoint, curve.lastPoint));
+}
+
+- (void)testSetCGPathReleasesCachedElementsAndProperties
+{
+    UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectMake(1, 2, 3, 4)];
+    UIBezierPath *empty = [UIBezierPath bezierPath];
+    PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
+    @autoreleasepool {
+        XCTAssertGreaterThan(path.length, 0);
+        XCTAssertTrue([path changesPositionDuringElement:1]);
+        XCTAssertEqual([path subpathRangeForElement:1].length, path.elementCount);
+        XCTAssertGreaterThan([UIBezierPath mmpb_cacheStatistics].liveAllocations, baseline.liveAllocations);
+        path.CGPath = empty.CGPath;
+    }
+    PBCacheStatistics after = [UIBezierPath mmpb_cacheStatistics];
+    XCTAssertEqual(after.liveAllocations, baseline.liveAllocations);
+    XCTAssertEqual(after.liveBytes, baseline.liveBytes);
+    XCTAssertTrue(path.isEmpty);
+    XCTAssertEqual(path.elementCount, 0);
+}
+
 - (void)testUserInfo
 {
     UIBezierPath* simplePath = [UIBezierPath bezierPath];
