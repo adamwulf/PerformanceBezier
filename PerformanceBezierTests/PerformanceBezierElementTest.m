@@ -740,9 +740,13 @@
 
     UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
     XCTAssertEqual([fresh elementCount], 1);
-    CGPathElement move = [fresh elementAtIndex:0];
-    XCTAssertEqual(move.type, kCGPathElementMoveToPoint);
-    XCTAssertTrue(CGPointEqualToPoint(move.points[0], CGPointMake(150, 100)), @"%@", NSStringFromCGPoint(move.points[0]));
+    if ([fresh elementCount] == 1) {
+        CGPathElement move = [fresh elementAtIndex:0];
+        XCTAssertEqual(move.type, kCGPathElementMoveToPoint);
+        if (move.type == kCGPathElementMoveToPoint) {
+            XCTAssertTrue(CGPointEqualToPoint(move.points[0], CGPointMake(150, 100)), @"%@", NSStringFromCGPoint(move.points[0]));
+        }
+    }
 
     return path;
 }
@@ -846,6 +850,18 @@
 
     NSData *data = [NSKeyedArchiver archivedDataWithRootObject:path requiringSecureCoding:NO error:nil];
     UIBezierPath *restored = [NSKeyedUnarchiver unarchivedObjectOfClass:[UIBezierPath class] fromData:data error:nil];
+
+    // check the restored path through a copy, so its own caches stay as decoded
+    UIBezierPath *check = [UIBezierPath bezierPathWithCGPath:restored.CGPath];
+    XCTAssertEqual([check elementCount], 3);
+    if ([check elementCount] == 3) {
+        CGPathElement move = [check elementAtIndex:2];
+        XCTAssertEqual(move.type, kCGPathElementMoveToPoint);
+        if (move.type == kCGPathElementMoveToPoint) {
+            XCTAssertTrue(CGPointEqualToPoint(move.points[0], CGPointMake(20, 20)), @"%@", NSStringFromCGPoint(move.points[0]));
+        }
+    }
+
     // UIKit replaces the trailing move instead of adding a second one
     [restored moveToPoint:CGPointMake(30, 30)];
 
