@@ -642,12 +642,11 @@ static char BEZIER_PROPERTIES;
     if (props.cachedElementCount) {
         props.cachedElementCount = props.cachedElementCount + 1;
     }
-    if (props.hasLastPoint && props.hasFirstPoint) {
-        props.lastPoint = props.firstPoint;
-    } else {
-        props.hasLastPoint = NO;
-    }
     [self swizzle_closePath];
+    // closing returns to the start of the closed subpath, which is not the path's
+    // firstPoint when the path has more than one subpath
+    props.hasLastPoint = YES;
+    props.lastPoint = [self currentPoint];
 }
 - (CGRect)swizzle_bounds
 {
@@ -667,8 +666,13 @@ static char BEZIER_PROPERTIES;
     [props resetSubpathRangeCount];
     props.lastAddedElementWasMoveTo = NO;
     props.bezierPathByFlatteningPath = nil;
-    if ([self isEmpty] || props.isFlat) {
+    BOOL isEmpty = [self isEmpty];
+    if (isEmpty || props.isFlat) {
         props.isFlat = NO;
+    }
+    if (isEmpty) {
+        // the arc's start becomes the first point; -firstPoint finds it
+        props.hasFirstPoint = NO;
     }
     props.bounds = CGRectNull;
     // an arc adds a line (or a move, on an empty path) to its start, then one
