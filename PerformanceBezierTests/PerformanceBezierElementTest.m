@@ -230,6 +230,63 @@
     XCTAssertEqual(len, 101);
 }
 
+- (void)testCurvedLengthQueriesAtDifferentTolerances {
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(100, 0) controlPoint1:CGPointMake(0, 100) controlPoint2:CGPointMake(100, 100)];
+
+    // Integrating the speed 300 * (1 - 2t + 2t^2) gives
+    // an exact arc length of 300t - 300t^2 + 200t^3.
+    CGFloat coarse = 25;
+    CGFloat fine = 0.001;
+    XCTAssertEqualWithAccuracy([path lengthOfElement:1 withAcceptableError:coarse], 200, coarse);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 tValue:0.25 withAcceptableError:fine], 59.375, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 withAcceptableError:fine], 200, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfElement:1 withAcceptableError:fine], 200, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 tValue:0.75 withAcceptableError:fine], 140.625, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 tValue:1 withAcceptableError:fine], 200, fine);
+
+    // Switch tolerance through the cumulative API, then request a finer element length again.
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 withAcceptableError:coarse], 200, coarse);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 tValue:0.25 withAcceptableError:coarse], 59.375, coarse);
+    XCTAssertEqualWithAccuracy([path lengthOfElement:1 withAcceptableError:fine], 200, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 tValue:0.25 withAcceptableError:fine], 59.375, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:1 withAcceptableError:fine], 200, fine);
+}
+
+- (void)testCurvedLengthThroughMultipleSubpaths {
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(100, 0) controlPoint1:CGPointMake(0, 100) controlPoint2:CGPointMake(100, 100)];
+    [path moveToPoint:CGPointMake(300, 400)];
+    [path addQuadCurveToPoint:CGPointMake(400, 500) controlPoint:CGPointMake(400, 400)];
+    [path closePath];
+
+    // The first curve has length 200. Integrating the second curve's speed,
+    // 200 * sqrt((1 - t)^2 + t^2), gives this symmetric quadratic's length.
+    CGFloat quadraticLength = 100 + 100 / sqrt(2) * asinh(1);
+    CGFloat closingLength = hypot(100, 100);
+    CGFloat totalLength = 200 + quadraticLength + closingLength;
+    CGFloat coarse = 25;
+    CGFloat fine = 0.001;
+
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:4 withAcceptableError:coarse], totalLength, 2 * coarse);
+    // Request a partial later element before its full length at the finer tolerance.
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:3 tValue:0.5 withAcceptableError:fine], 200 + quadraticLength / 2, 2 * fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:4 withAcceptableError:fine], totalLength, 2 * fine);
+    XCTAssertEqualWithAccuracy([path lengthOfElement:3 withAcceptableError:fine], quadraticLength, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfElement:4 withAcceptableError:fine], closingLength, fine);
+
+    // A move contributes no length and the close returns to the second subpath's start.
+    XCTAssertEqualWithAccuracy([path lengthOfElement:2 withAcceptableError:fine], 0, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:2 withAcceptableError:fine], 200, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:3 tValue:0 withAcceptableError:fine], 200, fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:4 tValue:0.25 withAcceptableError:fine], 200 + quadraticLength + closingLength / 4, 2 * fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:3 withAcceptableError:fine], 200 + quadraticLength, 2 * fine);
+    XCTAssertEqualWithAccuracy([path lengthOfPathThroughElement:4 withAcceptableError:fine], totalLength, 2 * fine);
+    XCTAssertEqualWithAccuracy([path length], totalLength, 1);
+}
+
 /// Tests same as above, ensuring recursion will calculate correctly
 - (void)testMultipleSubpaths {
     UIBezierPath *path;
