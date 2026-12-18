@@ -727,6 +727,10 @@ static void cacheCGPathFlags(UIBezierPath *path)
     [self swizzle_arcWithCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
     props.hasLastPoint = YES;
     props.lastPoint = [self currentPoint];
+    if (startAngle != endAngle && radius > 0) {
+        // In UIKit's y-down coordinates, a clockwise tangent is the end radius rotated by +π/2.
+        props.tangentAtEnd = remainder(endAngle + (clockwise ? M_PI_2 : -M_PI_2), 2 * M_PI);
+    }
 }
 - (void)swizzle_removeAllPoints
 {
