@@ -192,6 +192,14 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -1, 0);
 }
 
+- (void)testClockwiseArcFactoryEndTangent
+{
+    // Halfway from the rightmost point to the bottom, the arc heads down and left.
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI_4 clockwise:YES];
+    XCTAssertDirection(EndDirection(path), -M_SQRT1_2, M_SQRT1_2);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -M_SQRT1_2, M_SQRT1_2);
+}
+
 - (void)testCounterclockwiseArcEndTangent
 {
     // Traversing from the bottom to the rightmost point ends heading up.
