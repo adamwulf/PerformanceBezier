@@ -686,6 +686,46 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertEqual(rng.length, 2);
 }
 
+- (void)testChangesPositionAfterClosingSecondSubpath
+{
+    CGPoint secondStart = CGPointMake(20, 30);
+    UIBezierPath *line = [UIBezierPath bezierPath];
+    [line moveToPoint:CGPointMake(-50, 10)];
+    [line addLineToPoint:CGPointMake(-30, 20)];
+    [line moveToPoint:secondStart];
+    [line addLineToPoint:CGPointMake(60, -10)];
+    [line addLineToPoint:CGPointMake(100, 70)];
+    [line closePath];
+
+    UIBezierPath *quad = [line copy];
+    [line addLineToPoint:secondStart];
+    [quad addQuadCurveToPoint:secondStart controlPoint:CGPointMake(20, 60)];
+
+    // Inspect the CGPath directly without replacing either path's mutation caches.
+    NSInteger (^terminalIndex)(UIBezierPath *, CGPathElementType) = ^NSInteger(UIBezierPath *path, CGPathElementType type) {
+      NSMutableArray<NSNumber *> *types = [NSMutableArray array];
+      [path iteratePathWithBlock:^(CGPathElement element, NSUInteger idx) {
+        [types addObject:@(element.type)];
+      }];
+
+      XCTAssertEqual(path.elementCount, (NSInteger)types.count);
+      NSInteger last = (NSInteger)types.count - 1;
+      XCTAssertEqualObjects(types.lastObject, @(type));
+      NSInteger close = last - 1;
+      if ([types[close] integerValue] == kCGPathElementMoveToPoint) {
+          close--; // UIKit may insert a move immediately after the close.
+      }
+      XCTAssertEqualObjects(types[close], @(kCGPathElementCloseSubpath));
+      return last;
+    };
+    NSInteger lineIndex = terminalIndex(line, kCGPathElementAddLineToPoint);
+    NSInteger quadIndex = terminalIndex(quad, kCGPathElementAddQuadCurveToPoint);
+
+    // Both end at the closed subpath's start, but the curve moves toward its control point.
+    XCTAssertFalse([line changesPositionDuringElement:lineIndex]);
+    XCTAssertTrue([quad changesPositionDuringElement:quadIndex]);
+}
+
 - (void)testSubpathChangesDuring
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
