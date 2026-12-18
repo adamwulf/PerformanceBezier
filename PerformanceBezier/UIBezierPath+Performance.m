@@ -798,6 +798,8 @@ static void cacheCGPathFlags(UIBezierPath *path)
 {
     UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithOvalInRect:rect];
     UIBezierPathProperties *props = [path pathProperties];
+    // The oval returns to its right midpoint with a downward tangent.
+    props.tangentAtEnd = !path.isEmpty && CGRectGetHeight(rect) > 0 ? M_PI_2 : 0;
     props.isFlat = NO;
     props.knowsIfClosed = YES;
     props.isClosed = YES;
