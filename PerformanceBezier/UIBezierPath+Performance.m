@@ -242,6 +242,11 @@ static char BEZIER_PROPERTIES;
         ;
 
     } else {
+        if (previousElement.type == kCGPathElementCloseSubpath && element.type != kCGPathElementMoveToPoint) {
+            // Drawing directly after a close resumes at the closed subpath's move.
+            NSRange closedSubpath = [self subpathRangeForElement:elementIndex - 1];
+            previousElement = [self elementAtIndex:closedSubpath.location];
+        }
         [UIBezierPath fillBezier:bezier forNonCloseElement:element forNonClosePreviousElement:previousElement];
     }
 }
