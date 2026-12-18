@@ -27,6 +27,8 @@
           } else if (element.type == kCGPathElementAddCurveToPoint) {
               // curve
               previousEndpoint = element.points[2];
+          } else if (element.type == kCGPathElementAddQuadCurveToPoint) {
+              previousEndpoint = element.points[1];
           } else if (element.type == kCGPathElementAddLineToPoint) {
               // line
               previousEndpoint = element.points[0];
