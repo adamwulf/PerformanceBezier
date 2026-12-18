@@ -125,9 +125,9 @@ static CGFloat kIdealFlatness = 0.01;
                 //
                 // define our recursive function that will
                 // help us split the curve up as needed
-                __block __weak void (^weak_flattenCurve)(UIBezierPath *newPath, CGPoint startPoint, CGPoint bez[4]);
-                void (^flattenCurve)(UIBezierPath *newPath, CGPoint startPoint, CGPoint bez[4]);
-                weak_flattenCurve = flattenCurve = ^(UIBezierPath *newPath, CGPoint startPoint, CGPoint bez[4]) {
+                __block __weak void (^weak_flattenCurve)(UIBezierPath *newPath, CGPoint bez[4]);
+                void (^flattenCurve)(UIBezierPath *newPath, CGPoint bez[4]);
+                weak_flattenCurve = flattenCurve = ^(UIBezierPath *newPath, CGPoint bez[4]) {
                     //
                     // first, calculate the error rate for
                     // a line segement between the start/end points
@@ -135,8 +135,8 @@ static CGFloat kIdealFlatness = 0.01;
 
                     CGPoint onCurve = [[self class] pointAtT:.5 forBezier:bez];
 
-                    CGFloat error1 = [[self class] distanceOfPointToLine:onCurve start:startPoint end:bez[2]];
-                    CGFloat error2 = [[self class] distanceOfPointToLine:onCurve start:startPoint end:bez[3]];
+                    CGFloat error1 = [[self class] distanceOfPointToLine:onCurve start:bez[0] end:bez[2]];
+                    CGFloat error2 = [[self class] distanceOfPointToLine:onCurve start:bez[0] end:bez[3]];
                     CGFloat error = MAX(error1, error2);
 
                     //
@@ -153,12 +153,12 @@ static CGFloat kIdealFlatness = 0.01;
                         // now we've split the curve in half, and have
                         // two bezier curves bez1 and bez2. recur
                         // on these two halves
-                        weak_flattenCurve(newPath, startPoint, bez1);
-                        weak_flattenCurve(newPath, startPoint, bez2);
+                        weak_flattenCurve(newPath, bez1);
+                        weak_flattenCurve(newPath, bez2);
                     }
                 };
 
-                flattenCurve(newPath, lastPoint, bezier);
+                flattenCurve(newPath, bezier);
 
                 lastPoint = curveTo;
                 break;
