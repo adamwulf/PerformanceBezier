@@ -7,6 +7,7 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <math.h>
 #import "PerformanceBezierAbstractTest.h"
 
 @interface PerformanceBezierTrimTest : PerformanceBezierAbstractTest
@@ -168,6 +169,65 @@ static CGFloat pathLength(UIBezierPath *path)
     [key addLineToPoint:CGPointMake(0, 0)];
 
     XCTAssert([slice isEqualToBezierPath:key withAccuracy:0.00001]);
+}
+
+- (void)assertDegenerateTrim:(UIBezierPath *)path atPoint:(CGPoint)point elementType:(CGPathElementType)elementType
+{
+    __block NSUInteger elementCount = 0;
+    [path iteratePathWithBlock:^(CGPathElement element, NSUInteger index) {
+        elementCount++;
+        CGPathElementType expectedType = index == 0 ? kCGPathElementMoveToPoint : elementType;
+        XCTAssertEqual(element.type, expectedType);
+        if (element.type != expectedType) {
+            return;
+        }
+        NSUInteger pointCount = element.type == kCGPathElementAddCurveToPoint ? 3 : 1;
+        for (NSUInteger i = 0; i < pointCount; i++) {
+            XCTAssertTrue(isfinite(element.points[i].x));
+            XCTAssertTrue(isfinite(element.points[i].y));
+            XCTAssertEqualWithAccuracy(element.points[i].x, point.x, 0.00001);
+            XCTAssertEqualWithAccuracy(element.points[i].y, point.y, 0.00001);
+        }
+    }];
+    XCTAssertEqual(elementCount, 2u);
+}
+
+- (void)testTrimLineEqualTValues
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    CGPoint start = CGPointMake(10, -20);
+    [path moveToPoint:start];
+    [path addLineToPoint:CGPointMake(90, 60)];
+
+    [self assertDegenerateTrim:[path bezierPathByTrimmingElement:1 fromTValue:0 toTValue:0]
+                       atPoint:start
+                   elementType:kCGPathElementAddLineToPoint];
+    [self assertDegenerateTrim:[path bezierPathByTrimmingElement:1 fromTValue:0.5 toTValue:0.5]
+                       atPoint:CGPointMake(50, 20)
+                   elementType:kCGPathElementAddLineToPoint];
+}
+
+- (void)testTrimCubicEqualTValues
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, -20)];
+    [path addCurveToPoint:CGPointMake(90, 20) controlPoint1:CGPointMake(30, 60) controlPoint2:CGPointMake(70, -60)];
+
+    [self assertDegenerateTrim:[path bezierPathByTrimmingElement:1 fromTValue:0.5 toTValue:0.5]
+                       atPoint:CGPointMake(50, 0)
+                   elementType:kCGPathElementAddCurveToPoint];
+}
+
+- (void)testTrimCubicZeroRangeAtStart
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    CGPoint start = CGPointMake(10, -20);
+    [path moveToPoint:start];
+    [path addCurveToPoint:CGPointMake(90, 20) controlPoint1:CGPointMake(30, 60) controlPoint2:CGPointMake(70, -60)];
+
+    [self assertDegenerateTrim:[path bezierPathByTrimmingElement:1 fromTValue:0 toTValue:0]
+                       atPoint:start
+                   elementType:kCGPathElementAddCurveToPoint];
 }
 
 - (void)testTrimClosedElement2
