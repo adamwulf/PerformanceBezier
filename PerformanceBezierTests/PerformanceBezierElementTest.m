@@ -144,10 +144,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertDirection(EndDirection(path), 0, 1);
 
     [path applyTransform:CGAffineTransformMakeTranslation(35, -15)];
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"Translation clears tangentAtEnd even though the vertical line keeps its direction.", KnownDirectionFailure(endDirection, 1, 0), ^{
-        XCTAssertDirection(endDirection, 0, 1);
-    });
+    XCTAssertDirection(EndDirection(path), 0, 1);
 }
 
 - (void)testNonuniformScaleChangesCurveTangents
@@ -161,10 +158,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     // Scaling takes the final control vector from (40, 40) to (60, 80).
     [path applyTransform:CGAffineTransformMakeScale(1.5, 2)];
     XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0.6, 0.8);
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"Nonuniform scaling clears tangentAtEnd without recomputing it from the scaled control vector.", KnownDirectionFailure(endDirection, 1, 0), ^{
-        XCTAssertDirection(endDirection, 0.6, 0.8);
-    });
+    XCTAssertDirection(EndDirection(path), 0.6, 0.8);
 }
 
 - (void)testClockwiseArcUpdatesLineTangent
