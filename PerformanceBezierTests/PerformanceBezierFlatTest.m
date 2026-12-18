@@ -27,9 +27,14 @@
     XCTAssertTrue(CGPointEqualToPoint(path.currentPoint, end));
 }
 
-- (CGFloat)checkedPeakOfFlattenedChain:(UIBezierPath *)flat
+- (CGFloat)checkedPeakOfFlattenedChain:(UIBezierPath *)flat firstQuadraticMidpoint:(CGPoint)midpoint
 {
     [self assertPolyline:flat from:CGPointMake(-100, 0) to:CGPointMake(200, 100)];
+    CGPathRef stroke = CGPathCreateCopyByStrokingPath(flat.CGPath, NULL, 2 * 0.1, kCGLineCapRound, kCGLineJoinRound, 0);
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, midpoint, NO), @"Missing first quadratic midpoint %@", NSStringFromCGPoint(midpoint));
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, CGPointMake(100, 100), NO), @"Missing join at (100, 100)");
+    CGPathRelease(stroke);
+
     CGRect bounds = CGPathGetPathBoundingBox(flat.CGPath);
     XCTAssertEqualWithAccuracy(CGRectGetMinY(bounds), -75, 0.1, @"Trough of the leading cubic");
     CGFloat peak = CGRectGetMaxY(bounds);
@@ -215,7 +220,7 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
 
     // The final arch has y(t) = 100 + 300t(1 - t), peaking at t = 1/2.
-    CGFloat peak = [self checkedPeakOfFlattenedChain:flat];
+    CGFloat peak = [self checkedPeakOfFlattenedChain:flat firstQuadraticMidpoint:CGPointMake(75, 25)];
     XCTExpectFailureInBlock(@"Flattening starts the cubic from the quadratic's unwritten points[2] instead of its endpoint (100, 100).", ^{
         XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the cubic after a quadratic");
     });
@@ -234,7 +239,7 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
 
     // The second quadratic peaks halfway between the baseline and its control point.
-    CGFloat peak = [self checkedPeakOfFlattenedChain:flat];
+    CGFloat peak = [self checkedPeakOfFlattenedChain:flat firstQuadraticMidpoint:CGPointMake(50, 0)];
     XCTExpectFailureInBlock(@"Flattening starts the second quadratic from the first quadratic's unwritten points[2] instead of (100, 100).", ^{
         XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the second quadratic");
     });
