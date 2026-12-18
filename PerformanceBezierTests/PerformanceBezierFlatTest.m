@@ -255,11 +255,8 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     CGFloat t = 7.0 / 16.0;
     CGFloat s = 1 - t;
     CGPoint point = CGPointMake(100 * t * t * t - 75 * s * t * t, 225 * s * s * t - 300 * s * t * t);
-    BOOL withinTolerance = CGPathContainsPoint(stroke, NULL, point, NO);
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, point, NO), @"Cubic point %@ at t = %g is more than %g from the flattened path", NSStringFromCGPoint(point), t, tolerance);
     CGPathRelease(stroke);
-    XCTExpectFailureInBlock(@"Recursive flattening measures the right half from the original start and misses the bend near the origin.", ^{
-        XCTAssertTrue(withinTolerance, @"Cubic point %@ at t = %g is more than %g from the flattened path", NSStringFromCGPoint(point), t, tolerance);
-    });
 }
 
 - (void)testFlattenCubic {
