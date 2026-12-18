@@ -9,6 +9,7 @@
 #import <XCTest/XCTest.h>
 #import <malloc/malloc.h>
 #import "PerformanceBezierAbstractTest.h"
+#import "UIBezierPath+CacheStatistics_Private.h"
 
 // The counters are process-wide and other tests' paths are live too, so every
 // test compares the counters before and after its own work. Path locals are
@@ -65,6 +66,55 @@ static NSInteger allocationDelta(PBCacheStatistics from, PBCacheStatistics to)
 - (NSInteger)elementCacheBytesForLineElements:(NSInteger)elementCount
 {
     return elementCount * (blockSize(sizeof(CGPathElement)) + blockSize(sizeof(CGPoint)));
+}
+
+- (void)testConcurrentSnapshotsKeepBytesAndAllocationsConsistent
+{
+    const size_t bytes = 256;
+    const NSInteger bytesPerBlock = blockSize(bytes);
+    const NSInteger writerCount = 2;
+    dispatch_group_t writers = dispatch_group_create();
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    dispatch_semaphore_t start = dispatch_semaphore_create(0);
+    PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
+
+    // Hold one block per writer until the reader has observed both.
+    for (NSInteger i = 0; i < writerCount; i++) {
+        dispatch_group_async(writers, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+            void *block = MMPBCacheCalloc(1, bytes);
+            dispatch_semaphore_signal(ready);
+            dispatch_semaphore_wait(start, DISPATCH_TIME_FOREVER);
+            MMPBCacheFree(block);
+            for (NSInteger j = 0; j < 100000; j++) {
+                MMPBCacheFree(MMPBCacheCalloc(1, bytes));
+            }
+        });
+    }
+    for (NSInteger i = 0; i < writerCount; i++) {
+        dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+    }
+    PBCacheStatistics held = [UIBezierPath mmpb_cacheStatistics];
+    for (NSInteger i = 0; i < writerCount; i++) {
+        dispatch_semaphore_signal(start);
+    }
+
+    // Keep the first torn snapshot for diagnostics, but always join the writers.
+    PBCacheStatistics sample = held;
+    while (dispatch_group_wait(writers, DISPATCH_TIME_NOW) != 0) {
+        sample = [UIBezierPath mmpb_cacheStatistics];
+        if (byteDelta(baseline, sample) != allocationDelta(baseline, sample) * bytesPerBlock) {
+            break;
+        }
+    }
+    dispatch_group_wait(writers, DISPATCH_TIME_FOREVER);
+    PBCacheStatistics released = [UIBezierPath mmpb_cacheStatistics];
+
+    XCTAssertEqual(allocationDelta(baseline, held), writerCount);
+    XCTAssertEqual(byteDelta(baseline, held), writerCount * bytesPerBlock);
+    XCTAssertEqual(released.liveAllocations, baseline.liveAllocations);
+    XCTAssertEqual(released.liveBytes, baseline.liveBytes);
+    XCTAssertEqual(byteDelta(baseline, sample), allocationDelta(baseline, sample) * bytesPerBlock,
+                   @"%ld live blocks of %ld bytes each", (long)allocationDelta(baseline, sample), (long)bytesPerBlock);
 }
 
 - (void)testElementCacheCountsEachCopiedElement
