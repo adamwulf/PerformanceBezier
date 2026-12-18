@@ -60,6 +60,20 @@
     XCTAssertEqual(tangent.y, -1);
 }
 
+- (void)testEndTangentAfterAddingLineToCGPath {
+    CGMutablePathRef cgPath = CGPathCreateMutable();
+    CGPathMoveToPoint(cgPath, NULL, 10, 20);
+    CGPathAddLineToPoint(cgPath, NULL, 100, 100);
+    UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:cgPath];
+    CGPathRelease(cgPath);
+
+    [path addLineToPoint:CGPointMake(100, 200)];
+    XCTAssertEqualWithAccuracy([path tangentAtEnd], M_PI_2, 0.0001);
+
+    [path addLineToPoint:CGPointMake(200, 200)];
+    XCTAssertEqualWithAccuracy([path tangentAtEnd], 0, 0.0001);
+}
+
 - (void)testEndTangent2 {
     UIBezierPath* simplePath = [UIBezierPath bezierPath];
     [simplePath moveToPoint:CGPointMake(0, 0)];

@@ -577,7 +577,8 @@ static char BEZIER_PROPERTIES;
     if (props.cachedElementCount) {
         props.cachedElementCount = props.cachedElementCount + 1;
     }
-    props.tangentAtEnd = [self calculateTangentBetween:point andPoint:props.lastPoint];
+    CGPoint previousPoint = props.hasLastPoint ? props.lastPoint : [self currentPoint];
+    props.tangentAtEnd = [self calculateTangentBetween:point andPoint:previousPoint];
     props.hasLastPoint = YES;
     props.lastPoint = point;
     [self swizzle_addLineToPoint:point];
