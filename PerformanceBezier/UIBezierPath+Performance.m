@@ -724,12 +724,16 @@ static void cacheCGPathFlags(UIBezierPath *path)
     }
     props.bounds = CGRectNull;
     props.cachedElementCount = 0;
+    CGPoint previousPoint = [self currentPoint];
     [self swizzle_arcWithCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
     props.hasLastPoint = YES;
     props.lastPoint = [self currentPoint];
     if (startAngle != endAngle && radius > 0) {
         // In UIKit's y-down coordinates, a clockwise tangent is the end radius rotated by +π/2.
         props.tangentAtEnd = remainder(endAngle + (clockwise ? M_PI_2 : -M_PI_2), 2 * M_PI);
+    } else if (startAngle == endAngle && !isEmpty && !CGPointEqualToPoint(previousPoint, props.lastPoint)) {
+        // A zero-sweep arc with a distinct start adds only the connecting line.
+        props.tangentAtEnd = [self calculateTangentBetween:props.lastPoint andPoint:previousPoint];
     }
 }
 - (void)swizzle_removeAllPoints
