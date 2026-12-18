@@ -301,6 +301,43 @@ static void recordRectClosingEdge(void *info, const CGPathElement *element)
     XCTAssertEqualObjects([[path userInfo] objectForKey:@"color"], color);
 }
 
+typedef struct {
+    CGPoint start;
+    CGPoint end;
+    CGPoint control;
+    CGPathElementType previousType;
+    CGPathElementType lastType;
+} PBOvalTerminalGeometry;
+
+static void recordOvalTerminalGeometry(void *info, const CGPathElement *element)
+{
+    PBOvalTerminalGeometry *geometry = info;
+    geometry->previousType = geometry->lastType;
+    geometry->lastType = element->type;
+    if (element->type == kCGPathElementMoveToPoint) {
+        geometry->start = element->points[0];
+    } else if (element->type == kCGPathElementAddCurveToPoint) {
+        geometry->control = element->points[1];
+        geometry->end = element->points[2];
+    }
+}
+
+- (void)testOvalFactoryTangentAtEndMatchesTerminalCubic
+{
+    UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(10, 20, 30, 40)];
+    PBOvalTerminalGeometry geometry = {0};
+    CGPathApply(path.CGPath, &geometry, recordOvalTerminalGeometry);
+
+    XCTAssertEqual(geometry.lastType, kCGPathElementCloseSubpath);
+    XCTAssertEqual(geometry.previousType, kCGPathElementAddCurveToPoint);
+    // A zero-length close retains the incoming direction of the cubic.
+    XCTAssertTrue(CGPointEqualToPoint(geometry.start, geometry.end));
+    XCTAssertFalse(CGPointEqualToPoint(geometry.control, geometry.end));
+    CGFloat expected = atan2(geometry.end.y - geometry.control.y, geometry.end.x - geometry.control.x);
+    XCTAssertGreaterThan(fabs(expected), 0.0001);
+    XCTAssertEqualWithAccuracy(path.tangentAtEnd, expected, 0.0001);
+}
+
 // requesting a length past the end of the curve drives the binary search's
 // t value to exactly 1.0, which must not index past the 1000-slot length cache
 - (void)testSubdivideAtLengthPastEndOfCurve
