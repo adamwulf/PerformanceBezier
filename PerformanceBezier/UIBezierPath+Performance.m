@@ -1016,6 +1016,11 @@ static CGFloat arcEndTangent(CGFloat endAngle, BOOL clockwise)
         ret = !movesSincePrev(last, first);
     } else {
         CGPathElement previous = [self elementAtIndex:elementIndex - 1];
+        if (previous.type == kCGPathElementCloseSubpath) {
+            // A close has no points and returns to its subpath's move point.
+            NSRange closedSubpath = [self subpathRangeForElement:elementIndex - 1];
+            previous = [self elementAtIndex:closedSubpath.location];
+        }
         ret = !movesSincePrev(previous, ele);
     }
 
