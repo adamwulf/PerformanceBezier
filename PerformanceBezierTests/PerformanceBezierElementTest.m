@@ -212,9 +212,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
 
     // The closing edge goes up to (100, 10). The first move is directly left.
     CGPoint closingDirection = [path tangentOnPathAtElement:5 andTValue:0.5];
-    XCTExpectFailureWithOptionsInBlock(@"The closing element tangent aims at the first move of the entire path instead of the current subpath start.", KnownDirectionFailure(closingDirection, -1, 0), ^{
-        XCTAssertDirection(closingDirection, 0, -1);
-    });
+    XCTAssertDirection(closingDirection, 0, -1);
     XCTAssertDirection(EndDirection(path), 0, -1);
 }
 
