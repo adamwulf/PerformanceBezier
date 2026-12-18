@@ -960,6 +960,28 @@
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testAppendCurveUpdatesPopulatedLineCaches
+{
+    UIBezierPath *path = [self lineWithFilledCaches];
+    XCTAssertTrue(path.isFlat);
+    XCTAssertFalse(path.isClosed);
+    XCTAssertEqual(path.length, 10);
+    XCTAssertEqual(path.tangentAtEnd, 0);
+    XCTAssertEqual([path subpathRangeForElement:1].length, 2);
+
+    UIBezierPath *curve = [UIBezierPath bezierPath];
+    [curve moveToPoint:CGPointMake(20, 0)];
+    [curve addCurveToPoint:CGPointMake(40, 20) controlPoint1:CGPointMake(30, 0) controlPoint2:CGPointMake(40, 10)];
+    [path appendPath:curve];
+
+    XCTAssertFalse(path.isFlat);
+    XCTAssertFalse(path.isClosed);
+    XCTAssertEqualWithAccuracy(path.length, 10 + curve.length, 0.0001);
+    XCTAssertEqualWithAccuracy(path.tangentAtEnd, M_PI_2, 0.0001);
+    XCTAssertTrue(NSEqualRanges([path subpathRangeForElement:3], NSMakeRange(2, 2)));
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
 - (void)testAppendClosedPathOntoEmptyPathUpdatesIsClosed
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
