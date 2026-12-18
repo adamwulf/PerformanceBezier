@@ -804,13 +804,13 @@ static void cacheCGPathFlags(UIBezierPath *path)
     return path;
 }
 
+// Both rounded rectangle factories can return to the start without a close
+// element. Let isClosed inspect the path on first use.
 + (UIBezierPath *)swizzle_bezierPathWithRoundedRect:(CGRect)rect byRoundingCorners:(UIRectCorner)corners cornerRadii:(CGSize)cornerRadii
 {
     UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithRoundedRect:rect byRoundingCorners:corners cornerRadii:cornerRadii];
     UIBezierPathProperties *props = [path pathProperties];
     props.isFlat = NO;
-    props.knowsIfClosed = YES;
-    props.isClosed = YES;
     return path;
 }
 
@@ -819,8 +819,6 @@ static void cacheCGPathFlags(UIBezierPath *path)
     UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithRoundedRect:rect cornerRadius:cornerRadii];
     UIBezierPathProperties *props = [path pathProperties];
     props.isFlat = NO;
-    props.knowsIfClosed = YES;
-    props.isClosed = YES;
     return path;
 }
 
