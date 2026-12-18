@@ -160,7 +160,7 @@ static CGFloat kIdealFlatness = 0.01;
 
                 flattenCurve(newPath, lastPoint, bezier);
 
-                lastPoint = points[2];
+                lastPoint = curveTo;
                 break;
             }
 
