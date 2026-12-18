@@ -203,6 +203,15 @@
     XCTAssertEqualWithAccuracy(original.length, 7, 0.0001);
 }
 
+static void recordStrokeElement(void *context, const CGPathElement *element)
+{
+    NSMutableArray *elements = (__bridge NSMutableArray *)context;
+    [elements addObject:@(element->type)];
+    if (element->type == kCGPathElementMoveToPoint || element->type == kCGPathElementAddLineToPoint) {
+        [elements addObject:[NSValue valueWithCGPoint:element->points[0]]];
+    }
+}
+
 - (void)testClosingAppendedStrokeAfterSourceReuse
 {
     UIBezierPath *drawing = [self pathWithLineSegmentCount:2 startingAt:CGPointZero];
@@ -218,14 +227,6 @@
     XCTAssertEqualWithAccuracy(stroke.length, 5, 0.0001);
     XCTAssertTrue([stroke changesPositionDuringElement:1]);
 
-    // Probe Core Graphics separately so the assertion runs normally on
-    // systems where closing an appended path returns to the correct move.
-    CGMutablePathRef control = CGPathCreateMutableCopy(drawing.CGPath);
-    CGPathAddPath(control, NULL, stroke.CGPath);
-    CGPathCloseSubpath(control);
-    BOOL returnsFirstMove = CGPointEqualToPoint(CGPathGetCurrentPoint(control), CGPointZero);
-    CGPathRelease(control);
-
     [drawing appendPath:stroke];
     [stroke removeAllPoints];
     [stroke moveToPoint:CGPointMake(-1, -1)];
@@ -237,25 +238,25 @@
     XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:4], NSMakeRange(3, 2)));
 
     [drawing closePath];
-    // Read the actual moves, lines and close independently of the path caches.
-    __block NSUInteger index = 0;
-    CGPathApplyWithBlock(drawing.CGPath, ^(const CGPathElement *element) {
-      const CGPoint points[] = {CGPointZero, CGPointMake(1, 0), CGPointMake(2, 0), strokeStart, strokeEnd};
-      if (index < 5) {
-          CGPathElementType type = (index == 0 || index == 3) ? kCGPathElementMoveToPoint : kCGPathElementAddLineToPoint;
-          XCTAssertEqual(element->type, type, @"Element %lu", (unsigned long)index);
-          if (element->type == type) {
-              XCTAssertTrue(CGPointEqualToPoint(element->points[0], points[index]), @"Element %lu", (unsigned long)index);
-          }
-      } else {
-          XCTAssertEqual(element->type, kCGPathElementCloseSubpath);
-      }
-      index++;
-    });
-    XCTAssertEqual(index, 6);
-
-    XCTAssertEqualWithAccuracy(drawing.length, 12, 0.0001);
+    CGPoint currentPoint = drawing.currentPoint;
     CGPoint lastPoint = drawing.lastPoint;
+
+    // Compare the raw commands independently of UIKit's current point.
+    NSMutableArray *elements = [NSMutableArray array];
+    CGPathApply(drawing.CGPath, (__bridge void *)elements, recordStrokeElement);
+    NSArray *expected = @[
+        @(kCGPathElementMoveToPoint), [NSValue valueWithCGPoint:CGPointZero],
+        @(kCGPathElementAddLineToPoint), [NSValue valueWithCGPoint:CGPointMake(1, 0)],
+        @(kCGPathElementAddLineToPoint), [NSValue valueWithCGPoint:CGPointMake(2, 0)],
+        @(kCGPathElementMoveToPoint), [NSValue valueWithCGPoint:strokeStart],
+        @(kCGPathElementAddLineToPoint), [NSValue valueWithCGPoint:strokeEnd],
+        @(kCGPathElementCloseSubpath)
+    ];
+    XCTAssertEqualObjects(elements, expected);
+    XCTAssertEqualWithAccuracy(drawing.length, 12, 0.0001);
+
+    BOOL returnsFirstMove = CGPointEqualToPoint(currentPoint, CGPointZero);
+    XCTAssertTrue(returnsFirstMove || CGPointEqualToPoint(currentPoint, strokeStart), @"Unexpected UIKit currentPoint %@", NSStringFromCGPoint(currentPoint));
     XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
     options.enabled = returnsFirstMove;
     options.strict = YES;
@@ -265,7 +266,7 @@
     XCTExpectFailureWithOptionsInBlock(@"After append and close, lastPoint caches UIKit's currentPoint at the first move instead of the appended move.", options, ^{
       XCTAssertTrue(CGPointEqualToPoint(lastPoint, strokeStart), @"Expected lastPoint %@, got %@ (currentPoint %@, CGPath %@)",
                     NSStringFromCGPoint(strokeStart), NSStringFromCGPoint(lastPoint),
-                    NSStringFromCGPoint(drawing.currentPoint), NSStringFromCGPoint(CGPathGetCurrentPoint(drawing.CGPath)));
+                    NSStringFromCGPoint(currentPoint), NSStringFromCGPoint(CGPathGetCurrentPoint(drawing.CGPath)));
     });
 
     XCTAssertTrue(drawing.isClosed);
