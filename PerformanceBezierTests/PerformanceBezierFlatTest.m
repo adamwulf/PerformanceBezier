@@ -37,10 +37,7 @@
 
     CGRect bounds = CGPathGetPathBoundingBox(flat.CGPath);
     XCTAssertEqualWithAccuracy(CGRectGetMinY(bounds), -75, 0.1, @"Trough of the leading cubic");
-    CGFloat peak = CGRectGetMaxY(bounds);
-    XCTAssertGreaterThan(peak, 100, @"The final arch must rise above its endpoints");
-    XCTAssertLessThanOrEqual(peak, 175.1, @"Only a shortfall in the peak is expected");
-    return peak;
+    return CGRectGetMaxY(bounds);
 }
 
 - (void)testSimpleFlatPath
@@ -221,9 +218,7 @@ static CGFloat CubicArchDeviation(CGPathRef path)
 
     // The final arch has y(t) = 100 + 300t(1 - t), peaking at t = 1/2.
     CGFloat peak = [self checkedPeakOfFlattenedChain:flat firstQuadraticMidpoint:CGPointMake(75, 25)];
-    XCTExpectFailureInBlock(@"Flattening starts the cubic from the quadratic's unwritten points[2] instead of its endpoint (100, 100).", ^{
-        XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the cubic after a quadratic");
-    });
+    XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the cubic after a quadratic");
 }
 
 - (void)testFlattenConsecutiveQuadratics
@@ -240,9 +235,7 @@ static CGFloat CubicArchDeviation(CGPathRef path)
 
     // The second quadratic peaks halfway between the baseline and its control point.
     CGFloat peak = [self checkedPeakOfFlattenedChain:flat firstQuadraticMidpoint:CGPointMake(50, 0)];
-    XCTExpectFailureInBlock(@"Flattening starts the second quadratic from the first quadratic's unwritten points[2] instead of (100, 100).", ^{
-        XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the second quadratic");
-    });
+    XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the second quadratic");
 }
 
 - (void)testFlattenCubicNearItsStartingPoint
