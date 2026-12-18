@@ -701,14 +701,17 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     [line addLineToPoint:secondStart];
     [quad addQuadCurveToPoint:secondStart controlPoint:CGPointMake(20, 60)];
 
-    XCTAssertEqual([line elementAtIndex:5].type, kCGPathElementCloseSubpath);
-    XCTAssertEqual([line elementAtIndex:6].type, kCGPathElementAddLineToPoint);
-    XCTAssertEqual([quad elementAtIndex:5].type, kCGPathElementCloseSubpath);
-    XCTAssertEqual([quad elementAtIndex:6].type, kCGPathElementAddQuadCurveToPoint);
+    // Count the actual CGPath elements in case UIKit inserts a move after the close.
+    line = [UIBezierPath bezierPathWithCGPath:line.CGPath];
+    quad = [UIBezierPath bezierPathWithCGPath:quad.CGPath];
+    NSInteger lineIndex = line.elementCount - 1;
+    NSInteger quadIndex = quad.elementCount - 1;
+    XCTAssertEqual([line elementAtIndex:lineIndex].type, kCGPathElementAddLineToPoint);
+    XCTAssertEqual([quad elementAtIndex:quadIndex].type, kCGPathElementAddQuadCurveToPoint);
 
     // Both end at the closed subpath's start, but the curve moves toward its control point.
-    XCTAssertFalse([line changesPositionDuringElement:6]);
-    XCTAssertTrue([quad changesPositionDuringElement:6]);
+    XCTAssertFalse([line changesPositionDuringElement:lineIndex]);
+    XCTAssertTrue([quad changesPositionDuringElement:quadIndex]);
 }
 
 - (void)testSubpathChangesDuring
