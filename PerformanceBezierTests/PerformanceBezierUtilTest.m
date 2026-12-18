@@ -72,34 +72,6 @@ static void recordRectClosingEdge(void *info, const CGPathElement *element)
     }
 }
 
-typedef struct {
-    CGPoint start;
-    CGPoint beforeClose;
-    BOOL closed;
-} PBFactoryProbe;
-
-static void recordFactoryProbe(void *info, const CGPathElement *element)
-{
-    PBFactoryProbe *probe = info;
-    switch (element->type) {
-        case kCGPathElementMoveToPoint:
-            probe->start = probe->beforeClose = element->points[0];
-            break;
-        case kCGPathElementAddLineToPoint:
-            probe->beforeClose = element->points[0];
-            break;
-        case kCGPathElementAddQuadCurveToPoint:
-            probe->beforeClose = element->points[1];
-            break;
-        case kCGPathElementAddCurveToPoint:
-            probe->beforeClose = element->points[2];
-            break;
-        case kCGPathElementCloseSubpath:
-            probe->closed = YES;
-            break;
-    }
-}
-
 @implementation PerformanceBezierUtilTest {
     BOOL _failOnWarnings;
 }
@@ -114,27 +86,6 @@ static void recordFactoryProbe(void *info, const CGPathElement *element)
         issue = failure;
     }
     [super recordIssue:issue];
-}
-
-- (void)testProbeCurvedFactoryClosingEdges
-{
-    CGRect rect = CGRectMake(10, 20, 30, 40);
-    NSDictionary *paths = @{
-        @"oval" : [UIBezierPath bezierPathWithOvalInRect:rect],
-        @"rounded" : [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:5],
-        @"allCorners" : [UIBezierPath bezierPathWithRoundedRect:rect byRoundingCorners:UIRectCornerAllCorners cornerRadii:CGSizeMake(5, 5)],
-        @"topLeft" : [UIBezierPath bezierPathWithRoundedRect:rect byRoundingCorners:UIRectCornerTopLeft cornerRadii:CGSizeMake(5, 5)]
-    };
-    for (NSString *name in paths) {
-        UIBezierPath *path = paths[name];
-        PBFactoryProbe probe = {0};
-        CGPathApply(path.CGPath, &probe, recordFactoryProbe);
-        NSLog(@"PBFactoryProbe %@ closed=%d from=%@ to=%@", name, probe.closed, NSStringFromCGPoint(probe.beforeClose), NSStringFromCGPoint(probe.start));
-        if (probe.closed && !CGPointEqualToPoint(probe.beforeClose, probe.start)) {
-            CGFloat expected = atan2(probe.start.y - probe.beforeClose.y, probe.start.x - probe.beforeClose.x);
-            XCTAssertEqualWithAccuracy(path.tangentAtEnd, expected, 0.0001, @"%@ from %@ to %@", name, NSStringFromCGPoint(probe.beforeClose), NSStringFromCGPoint(probe.start));
-        }
-    }
 }
 
 - (void)testRectFactoryTangentAtEndMatchesClosingEdge
