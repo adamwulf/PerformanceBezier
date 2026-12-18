@@ -36,15 +36,11 @@
               // moveto
               previousEndpoint = element.points[0];
               [outputPath moveToPoint:element.points[0]];
-          } else if (element.type == kCGPathElementAddCurveToPoint) {
-              // curve
+          } else if (element.type == kCGPathElementAddCurveToPoint || element.type == kCGPathElementAddQuadCurveToPoint) {
+              // Use the tracked start point to express either curve as a cubic before subdivision.
+              CGPathElement start = {kCGPathElementMoveToPoint, &previousEndpoint};
               CGPoint bez[4];
-              bez[0] = previousEndpoint;
-              bez[1] = element.points[0];
-              bez[2] = element.points[1];
-              bez[3] = element.points[2];
-
-              previousEndpoint = element.points[2];
+              [UIBezierPath fillBezier:bez forNonCloseElement:element forNonClosePreviousElement:start];
 
               CGPoint left[4], right[4];
               [UIBezierPath subdivideBezierAtT:bez bez1:left bez2:right t:toTValue];
