@@ -96,6 +96,55 @@
     CGPathRelease(geometry);
 }
 
+// Prepare each receiver once per trial so the operation under test always
+// sees the same cache state. Keep preparation and validation outside timing.
+- (void)testPathMutationTiming
+{
+    const NSInteger batch = 4096;
+    UIBezierPath *empty = [UIBezierPath bezierPath];
+    UIBezierPath *rect = [UIBezierPath bezierPathWithRect:CGRectMake(1, 2, 3, 4)];
+    UIBezierPath *line = [UIBezierPath bezierPath];
+    [line moveToPoint:CGPointMake(10, 20)];
+    [line addLineToPoint:CGPointMake(100, 100)];
+
+    for (NSInteger trial = 0; trial <= 7; trial++) {
+        @autoreleasepool {
+            NSMutableArray<UIBezierPath *> *lines = [NSMutableArray arrayWithCapacity:batch];
+            NSMutableArray<UIBezierPath *> *receivers = [NSMutableArray arrayWithCapacity:batch];
+            for (NSInteger i = 0; i < batch; i++) {
+                [lines addObject:[UIBezierPath bezierPathWithCGPath:line.CGPath]];
+                UIBezierPath *receiver = [UIBezierPath bezierPath];
+                XCTAssertFalse(receiver.isClosed);
+                [receivers addObject:receiver];
+            }
+
+            uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            for (UIBezierPath *path in lines) {
+                [path addLineToPoint:CGPointMake(100, 200)];
+            }
+            uint64_t added = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            for (UIBezierPath *path in lines) {
+                [path appendPath:empty];
+            }
+            uint64_t appendedEmpty = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            for (UIBezierPath *path in receivers) {
+                [path appendPath:rect];
+            }
+            uint64_t appendedClosed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+
+            // Compare UIKit geometry on both revisions. The regression tests
+            // separately check the cached values that were wrong before the fixes.
+            XCTAssertTrue(CGPointEqualToPoint(lines.lastObject.currentPoint, CGPointMake(100, 200)));
+            XCTAssertTrue(CGPathEqualToPath(receivers.lastObject.CGPath, rect.CGPath));
+            if (trial) {
+                NSLog(@"PBMutation trial=%ld line_ns=%.1f append_empty_ns=%.1f append_closed_ns=%.1f",
+                      (long)trial, (added - start) / (double)batch, (appendedEmpty - added) / (double)batch,
+                      (appendedClosed - appendedEmpty) / (double)batch);
+            }
+        }
+    }
+}
+
 - (CGPoint) randomPointNear:(CGPoint)otherPoint {
     return [self randomPointNear:otherPoint close:YES];
 }

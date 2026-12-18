@@ -1,19 +1,22 @@
 # Path cache timing and memory
 
-The first element count on a 1,000-element path took **29% less time** after
+The first element count on a 1,000-element path took **30% less time** after
 the six changes. Assigning an empty CGPath became more expensive, but it
 released the old element caches immediately. The median time for assignment
 and teardown together changed little.[^1]
 
 | Median per operation | Before `6755241` | After `9478846` |
 | --- | ---: | ---: |
-| Import CGPath and store in array | 62.86 µs | 60.83 µs |
-| First element count | 195.72 µs | 138.45 µs |
-| Cached element count | 22.45 ns | 24.05 ns |
-| Read cache statistics | 1.90 ns | 5.00 ns |
-| Assign empty CGPath | 1.07 µs | 53.34 µs |
-| Release paths and drain pool | 67.26 µs | 11.93 µs |
-| Assignment plus teardown | 68.75 µs | 65.44 µs |
+| Import CGPath and store in array | 58.40 µs | 59.11 µs |
+| First element count | 185.73 µs | 130.17 µs |
+| Cached element count | 21.20 ns | 22.30 ns |
+| Read cache statistics | 1.70 ns | 5.00 ns |
+| Assign empty CGPath | 0.76 µs | 51.07 µs |
+| Release paths and drain pool | 61.25 µs | 11.13 µs |
+| Assignment plus teardown | 61.98 µs | 62.33 µs |
+| Add line with uncached endpoint | 70.05 ns | 75.50 ns |
+| Append empty path to line | 94.30 ns | 10.70 ns |
+| Append rectangle to empty path | 95.90 ns | 120.50 ns |
 
 | Live cache storage across 32 paths | Before | After |
 | --- | ---: | ---: |
@@ -31,7 +34,8 @@ Use identical copies of `PerformanceBezierTests/PerformanceBezierCPUTest.m`
 in both builds. The historical revisions predate this benchmark. Run on the
 same simulator with parallel testing disabled and a separate DerivedData
 directory for each revision. Set `SIMULATOR_ID` to an available simulator's
-UDID. This run used an iPhone 18 Pro simulator on iOS 27.2 with a command-line
+UDID. This run used a MacBook Pro (Mac17,8) on macOS 27.3, Xcode 27.2
+(27B52), and an arm64 iPhone 18 Pro simulator on iOS 27.2 with a command-line
 deployment target override.
 
 ```sh
@@ -39,17 +43,24 @@ xcodebuild -project PerformanceBezier.xcodeproj -scheme PerformanceBezier \
     -configuration Release -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
     -derivedDataPath ./DerivedData/benchmark -parallel-testing-enabled NO \
     -only-testing:PerformanceBezierTests/PerformanceBezierCPUTest/testCacheTimingAndMemory \
+    -only-testing:PerformanceBezierTests/PerformanceBezierCPUTest/testPathMutationTiming \
     IPHONEOS_DEPLOYMENT_TARGET=15.0 test
 ```
 
-Each launch discards one warmup and prints seven `PBBench` rows. Each row
+Each test discards one warmup and prints seven rows per launch. Each `PBBench` row
 times a batch of 32 paths sharing one source CGPath, then 200,000 cached reads
 on one path and 200,000 single-threaded statistics reads. Times are normalized
 per path or read. Each path has one move and 999 lines.[^2]
 
+Each `PBMutation` row times 4,096 additions to imported lines with uncached
+endpoints, then appends an empty path to each result. It also times appending
+a rectangle to 4,096 empty paths after reading their closure state. Setup and
+geometry checks are outside the timed loops.[^4]
+
 We used four launches per revision in the order ABBA BAAB (A is the
 baseline). Take the median of the 28 observations per revision for each
-column. For combined cleanup, add `clear_ns` and `drain_ns` in each row
+column. The CSV pairs the two tests by launch and trial. For combined
+cleanup, add `clear_ns` and `drain_ns` in each row
 before taking the median. Small changes can reflect simulator noise.
 The comparison measures all six changes together and does not isolate the
 cost of individual commits or lock contention.[^1]
@@ -57,3 +68,4 @@ cost of individual commits or lock contention.[^1]
 [^1]: [Release simulator samples, 2026-12-17](cache-benchmark.csv)
 [^2]: [XCTest workload and release assertions](../PerformanceBezierTests/PerformanceBezierCPUTest.m:PerformanceBezierCPUTest.testCacheTimingAndMemory)
 [^3]: [Definition of tracked cache memory](../PerformanceBezier/UIBezierPath+CacheStatistics.h:PBCacheStatistics)
+[^4]: [Mutation workload and geometry checks](../PerformanceBezierTests/PerformanceBezierCPUTest.m:PerformanceBezierCPUTest.testPathMutationTiming)
