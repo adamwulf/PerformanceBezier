@@ -148,6 +148,8 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
 - (void)setBezierPathByFlatteningPath:(UIBezierPath *)_bezierPathByFlatteningPath
 {
     bezierPathByFlatteningPath = _bezierPathByFlatteningPath;
+    // The threshold is unknown until the caller records it for the new path.
+    _cachedFlatteningThreshold = NAN;
 }
 
 - (void)dealloc

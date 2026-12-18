@@ -28,6 +28,7 @@ typedef enum {
 @property(nonatomic) CGFloat tangentAtEnd;
 @property(nonatomic) NSInteger cachedElementCount;
 @property(nonatomic, retain) UIBezierPath *bezierPathByFlatteningPath;
+@property(nonatomic) CGFloat cachedFlatteningThreshold;
 @property(nonatomic) BOOL lastAddedElementWasMoveTo;
 @property(strong, nonatomic) NSMutableDictionary *userInfo;
 

@@ -63,7 +63,8 @@ static CGFloat kIdealFlatness = 0.01;
 {
     UIBezierPathProperties *props = [self pathProperties];
     UIBezierPath *ret = props.bezierPathByFlatteningPath;
-    if (ret) {
+    // A path flattened at a tighter threshold also satisfies a looser request.
+    if (ret && props.cachedFlatteningThreshold <= flatnessThreshold) {
         if (willBeImmutable)
             return ret;
         return [ret copy];
@@ -180,8 +181,11 @@ static CGFloat kIdealFlatness = 0.01;
     newPathProps.cachedElementCount = flattenedElementCount;
 
     props.bezierPathByFlatteningPath = newPath;
+    props.cachedFlatteningThreshold = flatnessThreshold;
 
-    return [self bezierPathByFlatteningPathAndImmutable:willBeImmutable];
+    if (willBeImmutable)
+        return newPath;
+    return [newPath copy];
 }
 
 @end
