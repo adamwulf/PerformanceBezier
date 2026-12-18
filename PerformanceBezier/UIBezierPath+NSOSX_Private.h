@@ -14,6 +14,7 @@
 
 // cache of path elements
 @property(nonatomic, retain) NSMutableArray *elementCacheArray;
+- (void)freeCurrentElementCacheArray;
 
 // cache of element count
 @property(nonatomic, assign) NSInteger cachedElementCount;
