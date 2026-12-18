@@ -118,6 +118,31 @@ static CGPoint EndDirection(UIBezierPath *path)
     XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0, -1);
 }
 
+- (void)testTranslationPreservesEndTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 20)];
+    [path addLineToPoint:CGPointMake(10, 80)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path applyTransform:CGAffineTransformMakeTranslation(35, -15)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+}
+
+- (void)testNonuniformScaleChangesCurveTangents
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addQuadCurveToPoint:CGPointMake(60, 40) controlPoint:CGPointMake(20, 0)];
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], M_SQRT1_2, M_SQRT1_2);
+    XCTAssertDirection(EndDirection(path), M_SQRT1_2, M_SQRT1_2);
+
+    // Scaling takes the final control vector from (40, 40) to (60, 80).
+    [path applyTransform:CGAffineTransformMakeScale(1.5, 2)];
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0.6, 0.8);
+    XCTAssertDirection(EndDirection(path), 0.6, 0.8);
+}
+
 - (void)testEndTangentAfterAddingLineToCGPath {
     CGMutablePathRef cgPath = CGPathCreateMutable();
     CGPathMoveToPoint(cgPath, NULL, 10, 20);
