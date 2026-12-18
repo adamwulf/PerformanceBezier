@@ -161,6 +161,24 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertDirection(EndDirection(path), 0.6, 0.8);
 }
 
+- (void)testClockwiseArcWrapsToOffAxisEndTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    // Sweep clockwise past π to an end radius of (-40, -30), heading up and right.
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:M_PI_2 endAngle:atan2(-30, -40) clockwise:YES];
+    XCTAssertDirection(EndDirection(path), 0.6, -0.8);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0.6, -0.8);
+}
+
+- (void)testCounterclockwiseArcOffAxisEndTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    // Sweep through zero to an end radius of (25, -60), heading up and left.
+    [path addArcWithCenter:CGPointMake(100, 100) radius:65 startAngle:M_PI_2 endAngle:atan2(-60, 25) clockwise:NO];
+    XCTAssertDirection(EndDirection(path), -12.0 / 13, -5.0 / 13);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -12.0 / 13, -5.0 / 13);
+}
+
 - (void)testClockwiseArcUpdatesLineTangent
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
