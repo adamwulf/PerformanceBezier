@@ -214,10 +214,17 @@
 
 - (void)testCircleArea
 {
-    // This is an example of a functional test case.
+    const CGFloat radius = 10;
+    UIBezierPath *circle = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 2 * radius, 2 * radius)];
 
-    UIBezierPath *path1 = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 20, 20)];
-    XCTAssertEqual([self round:[path1 area] to:5], 314.23576, "area is correct");
+    // UIKit's standard quarter-circle cubic deviates radially by at most 0.0273% of the radius.
+    // Allow 0.03% for the cubic plus the default chord tolerance from UIBezierPath+Ahmed.
+    const CGFloat idealFlatness = 0.01;
+    const CGFloat radialError = 0.0003 * radius + idealFlatness;
+    // The outer ring between r and r + radialError bounds the area change in either direction.
+    const CGFloat circumference = 2 * M_PI * radius;
+    const CGFloat areaError = circumference * radialError + M_PI * radialError * radialError;
+    XCTAssertEqualWithAccuracy([circle area], M_PI * radius * radius, areaError);
 }
 
 - (void)testInvalidClose
