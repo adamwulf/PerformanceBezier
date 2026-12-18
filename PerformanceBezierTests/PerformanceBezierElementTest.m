@@ -1331,4 +1331,45 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+#pragma mark - Drawing after close
+
+- (UIBezierPath *)pathWithClosedSecondSubpath
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(-50, 10)];
+    [path addLineToPoint:CGPointMake(-30, 20)];
+    [path moveToPoint:CGPointMake(20, 30)];
+    [path addLineToPoint:CGPointMake(60, -10)];
+    [path addLineToPoint:CGPointMake(100, 70)];
+    [path closePath];
+    return path;
+}
+
+- (void)testLineLengthAfterClosingSecondSubpath
+{
+    UIBezierPath *path = [self pathWithClosedSecondSubpath];
+    [path addLineToPoint:CGPointMake(-10, 70)];
+
+    // Count the actual CGPath elements so an implicit move doesn't affect the index.
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+    NSInteger line = fresh.elementCount - 1;
+    XCTAssertEqual([fresh elementAtIndex:line].type, kCGPathElementAddLineToPoint);
+    // From (20, 30) the displacement is (-30, 40).
+    XCTAssertEqualWithAccuracy([fresh lengthOfElement:line withAcceptableError:kIntersectionPointPrecision], 50, 0.00001);
+}
+
+- (void)testQuadTangentAfterClosingSecondSubpath
+{
+    UIBezierPath *path = [self pathWithClosedSecondSubpath];
+    [path addQuadCurveToPoint:CGPointMake(-10, 70) controlPoint:CGPointMake(20, 60)];
+
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+    NSInteger curve = fresh.elementCount - 1;
+    XCTAssertEqual([fresh elementAtIndex:curve].type, kCGPathElementAddQuadCurveToPoint);
+    // The tangent points from (20, 30) toward the control point (20, 60).
+    CGPoint tangent = [fresh tangentOnPathAtElement:curve andTValue:0];
+    XCTAssertEqualWithAccuracy(tangent.x, 0, 0.00001);
+    XCTAssertEqualWithAccuracy(tangent.y, 1, 0.00001);
+}
+
 @end
