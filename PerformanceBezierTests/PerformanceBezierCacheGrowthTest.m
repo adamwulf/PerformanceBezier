@@ -169,6 +169,40 @@
     XCTAssertEqualWithAccuracy([original lengthOfElement:4 withAcceptableError:0.5], 1.0, 0.0001);
 }
 
+- (void)testTransformAndContinueDrawingOnACopy
+{
+    UIBezierPath *original = [UIBezierPath bezierPath];
+    [original moveToPoint:CGPointMake(1, 2)];
+    [original addLineToPoint:CGPointMake(4, 2)];
+    [original addLineToPoint:CGPointMake(4, 6)];
+    XCTAssertEqualWithAccuracy(original.length, 7, 0.0001);
+    XCTAssertTrue(CGRectEqualToRect(original.bounds, CGRectMake(1, 2, 3, 4)));
+    XCTAssertFalse(original.isClosed);
+
+    UIBezierPath *copy = [original copy];
+    XCTAssertEqualWithAccuracy(copy.length, 7, 0.0001);
+    [copy applyTransform:CGAffineTransformMake(2, 0, 0, 3, 10, -5)];
+    // The two legs now have different scale factors. Neither the old total
+    // nor a uniform scaling of it gives the correct length.
+    XCTAssertTrue(CGPointEqualToPoint(copy.firstPoint, CGPointMake(12, 1)));
+    XCTAssertTrue(CGPointEqualToPoint(copy.lastPoint, CGPointMake(18, 13)));
+    XCTAssertTrue(CGRectEqualToRect(copy.bounds, CGRectMake(12, 1, 6, 12)));
+    XCTAssertEqualWithAccuracy([copy lengthOfElement:1 withAcceptableError:0.5], 6, 0.0001);
+    XCTAssertEqualWithAccuracy(copy.length, 18, 0.0001);
+    XCTAssertTrue(NSEqualRanges([copy subpathRangeForElement:2], NSMakeRange(0, 3)));
+
+    [copy addLineToPoint:CGPointMake(12, 13)];
+    [copy closePath];
+    XCTAssertEqualWithAccuracy(copy.length, 36, 0.0001);
+    XCTAssertTrue(CGPointEqualToPoint(copy.lastPoint, CGPointMake(12, 1)));
+    XCTAssertTrue(NSEqualRanges([copy subpathRangeForElement:2], NSMakeRange(0, 5)));
+    XCTAssertTrue(copy.isClosed);
+    XCTAssertFalse(original.isClosed);
+    XCTAssertEqual(original.elementCount, 3);
+    XCTAssertTrue(CGPointEqualToPoint([original elementAtIndex:2].points[0], CGPointMake(4, 6)));
+    XCTAssertEqualWithAccuracy(original.length, 7, 0.0001);
+}
+
 // Smoke test for crashes under high path churn; pair with ASan/leaks for full coverage.
 - (void)testManySmallPathsAllocateAndFreeCleanly
 {
