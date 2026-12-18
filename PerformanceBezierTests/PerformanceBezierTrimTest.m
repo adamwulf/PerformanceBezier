@@ -63,6 +63,16 @@ static CGPoint cubicPoint(CGFloat t)
     }];
 }
 
+static XCTExpectedFailureOptions *expectAssertionOnlyIf(BOOL matchesKnownBug)
+{
+    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
+    options.strict = YES;
+    options.issueMatcher = ^BOOL(XCTIssue *issue) {
+        return matchesKnownBug && issue.type == XCTIssueTypeAssertionFailure;
+    };
+    return options;
+}
+
 - (void)testTrimInteriorOfQuadratic
 {
     UIBezierPath *path = [self mixedPath];
@@ -71,11 +81,10 @@ static CGPoint cubicPoint(CGFloat t)
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
     XCTAssertNotNil(slice);
     NSInteger count = slice.elementCount;
-    XCTExpectFailureInBlock(@"Range trimming skips the selected quadratic and returns an empty path.", ^{
-        XCTAssertGreaterThan(count, 0, @"Expected the quadratic interval [0.2, 0.75] at element 2");
+    XCTExpectFailureWithOptionsInBlock(@"Range trimming skips the selected quadratic and returns an empty path.", expectAssertionOnlyIf(slice != nil && count == 0), ^{
+        XCTAssertEqual(count, 2, @"Expected a move and the quadratic interval [0.2, 0.75] at element 2");
     });
-    if (count > 0) {
-        XCTAssertEqual(count, 2, @"Only the selected curve and its starting move should remain");
+    if (count == 2) {
         [self assertPath:slice element:1 follows:quadraticPoint fromT:0.2 toT:0.75];
     }
 }
@@ -88,15 +97,21 @@ static CGPoint cubicPoint(CGFloat t)
     XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
     NSMutableArray<NSString *> *mismatches = [NSMutableArray array];
+    __block NSUInteger staleStartSamples = 0;
     [self samplePath:slice element:1 fromT:0.15 toT:0.8 check:^(CGFloat t, CGPoint actual) {
         CGPoint expected = cubicPoint(t);
         XCTAssertEqualWithAccuracy(actual.y, expected.y, 1e-5, @"Cubic at original t=%g", t);
         XCTAssertTrue(isfinite(actual.x), @"Nonfinite cubic x at original t=%g", t);
+        // Only the start point changes, with Bernstein weight (1 - t)^3.
+        CGFloat staleX = expected.x - 90 * pow(1 - t, 3);
+        if (fabs(actual.x - staleX) <= 1e-5) {
+            staleStartSamples++;
+        }
         if (fabs(actual.x - expected.x) > 1e-5) {
             [mismatches addObject:[NSString stringWithFormat:@"t=%g expected x=%g, got %g", t, expected.x, actual.x]];
         }
     }];
-    XCTExpectFailureInBlock(@"Range trimming ignores the preceding quadratic endpoint (100, 20) and starts the cubic at (10, 20).", ^{
+    XCTExpectFailureWithOptionsInBlock(@"Range trimming ignores the preceding quadratic endpoint (100, 20) and starts the cubic at (10, 20).", expectAssertionOnlyIf(staleStartSamples == 4), ^{
         XCTAssertEqual(mismatches.count, 0, @"%@", [mismatches componentsJoinedByString:@"\n"]);
     });
 }
