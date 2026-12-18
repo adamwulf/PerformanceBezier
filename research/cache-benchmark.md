@@ -54,7 +54,40 @@ Both revisions showed zero net change in tracked cache bytes and blocks
 across the two loops before validation. This excludes UIKit's own storage
 and cannot detect temporary allocations freed during the loops.[^3][^4]
 
-## Repeat the comparison
+## Follow-up on the append slowdown
+
+The two correctness checks added work to every nonempty append. In a
+single-process experiment with 16-line paths, checking for an empty source
+added 6 ns and updating the closure cache added 18 ns. With both changes
+the median increase was 24 ns. Each figure is the median of the differences
+from the original implementation within each round.[^6]
+
+The experiment used temporary copies of the original append method with
+neither change, each change separately, and both changes, plus the merged
+method as a control. Each called the original UIKit implementation. Each
+variant appended the same open path 32 times to each of 128 populated paths.
+The first variant rotated each round. We discarded five warmups and kept
+30 rounds. These timings include the cache accesses associated with each
+check and cannot isolate individual instructions.[^6]
+
+The optimized method keeps both checks. It updates the receiver and reads
+the source directly inside `UIBezierPathProperties`, avoiding a separate
+Objective-C message per cache field.[^7]
+
+| Median per 16-segment append | Original `6755241` | Merged `9478846` | Optimized `f8af715` | vs. merged |
+| --- | ---: | ---: | ---: | ---: |
+| Lines | 192.45 ns | 209.12 ns | 175.32 ns | −16.2% |
+| Quadratics | 308.86 ns | 316.80 ns | 303.65 ns | −4.1% |
+| Cubics | 509.70 ns | 489.82 ns | 498.88 ns | +1.8% |
+
+These are fresh measurements of three separate Release builds using the
+drawing test below. Run all three with the same test file from `dd157f4`.
+The order was ABC BCA CAB BAC ACB CBA, where A, B and C follow the columns
+above. The table uses 42 samples per revision. Line appends improved over
+the merged build in all six groups, quadratics in four and cubics in two.
+The cubic measurements show no consistent improvement.[^8]
+
+## Repeat the original comparison
 
 Use identical copies of `PerformanceBezierTests/PerformanceBezierCPUTest.m`
 in both builds. The historical revisions predate this benchmark. Run on the
@@ -81,7 +114,7 @@ per path or read. Each path has one move and 999 lines.[^2]
 Each `PBMutation` row times 4,096 additions to imported lines with uncached
 endpoints, then appends an empty path to each result. It also times appending
 a rectangle to 4,096 empty paths after reading their closure state. Setup and
-geometry checks are outside the timed loops.[^6]
+geometry checks are outside the timed loops.[^9]
 
 We used four launches per revision in the order ABBA BAAB (A is the
 baseline). Take the median of the 28 observations per revision for each
@@ -105,4 +138,7 @@ than subsequent runs and is included.[^4][^5]
 [^3]: [Definition of tracked cache memory](../PerformanceBezier/UIBezierPath+CacheStatistics.h:PBCacheStatistics)
 [^4]: [Release drawing and joining samples](drawing-benchmark.csv)
 [^5]: [Drawing workload and cache snapshots](../PerformanceBezierTests/PerformanceBezierCPUTest.m:PerformanceBezierCPUTest.benchmarkDrawing)
-[^6]: [Mutation workload and geometry checks](../PerformanceBezierTests/PerformanceBezierCPUTest.m:PerformanceBezierCPUTest.testPathMutationTiming)
+[^6]: [Rotating line append experiment](append-line-probe.csv)
+[^7]: [Consolidated append cache update](../PerformanceBezier/UIBezierPathProperties.m:UIBezierPathProperties.prepareForAppendingProperties)
+[^8]: [Three-build Release append measurements](append-benchmark.csv)
+[^9]: [Mutation workload and geometry checks](../PerformanceBezierTests/PerformanceBezierCPUTest.m:PerformanceBezierCPUTest.testPathMutationTiming)
