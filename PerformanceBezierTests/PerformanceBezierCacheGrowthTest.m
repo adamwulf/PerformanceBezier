@@ -203,6 +203,61 @@
     XCTAssertEqualWithAccuracy(original.length, 7, 0.0001);
 }
 
+- (void)testClosingAppendedStrokeAfterSourceReuse
+{
+    UIBezierPath *drawing = [self pathWithLineSegmentCount:2 startingAt:CGPointZero];
+    XCTAssertEqualWithAccuracy(drawing.length, 2, 0.0001);
+    XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:2], NSMakeRange(0, 3)));
+    XCTAssertFalse(drawing.isClosed);
+
+    CGPoint strokeStart = CGPointMake(100, 100);
+    CGPoint strokeEnd = CGPointMake(103, 104);
+    UIBezierPath *stroke = [UIBezierPath bezierPath];
+    [stroke moveToPoint:strokeStart];
+    [stroke addLineToPoint:strokeEnd];
+    XCTAssertEqualWithAccuracy(stroke.length, 5, 0.0001);
+    XCTAssertTrue([stroke changesPositionDuringElement:1]);
+    [drawing appendPath:stroke];
+
+    [stroke removeAllPoints];
+    [stroke moveToPoint:CGPointMake(-1, -1)];
+    [stroke addLineToPoint:CGPointMake(-1, -1)];
+
+    // The move adds no length. The 3-4-5 stroke adds five units each way.
+    XCTAssertEqualWithAccuracy(drawing.length, 7, 0.0001);
+    XCTAssertTrue(CGPointEqualToPoint(drawing.lastPoint, strokeEnd));
+    XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:4], NSMakeRange(3, 2)));
+
+    [drawing closePath];
+    // Read the actual moves, lines and close independently of the path caches.
+    __block NSUInteger index = 0;
+    CGPathApplyWithBlock(drawing.CGPath, ^(const CGPathElement *element) {
+      const CGPoint points[] = {CGPointZero, CGPointMake(1, 0), CGPointMake(2, 0), strokeStart, strokeEnd};
+      if (index < 5) {
+          CGPathElementType type = (index == 0 || index == 3) ? kCGPathElementMoveToPoint : kCGPathElementAddLineToPoint;
+          XCTAssertEqual(element->type, type, @"Element %lu", (unsigned long)index);
+          if (element->type == type) {
+              XCTAssertTrue(CGPointEqualToPoint(element->points[0], points[index]), @"Element %lu", (unsigned long)index);
+          }
+      } else {
+          XCTAssertEqual(element->type, kCGPathElementCloseSubpath);
+      }
+      index++;
+    });
+    XCTAssertEqual(index, 6);
+
+    XCTAssertEqualWithAccuracy(drawing.length, 12, 0.0001);
+    XCTAssertTrue(CGPointEqualToPoint(drawing.lastPoint, strokeStart), @"Expected lastPoint %@, got %@ (currentPoint %@, CGPath %@)",
+                  NSStringFromCGPoint(strokeStart), NSStringFromCGPoint(drawing.lastPoint),
+                  NSStringFromCGPoint(drawing.currentPoint), NSStringFromCGPoint(CGPathGetCurrentPoint(drawing.CGPath)));
+    XCTAssertTrue(drawing.isClosed);
+    XCTAssertTrue([drawing changesPositionDuringElement:5]);
+    XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:4], NSMakeRange(3, 3)));
+    XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:2], NSMakeRange(0, 3)));
+    XCTAssertFalse([stroke changesPositionDuringElement:1]);
+    XCTAssertFalse(stroke.isClosed);
+}
+
 // Smoke test for crashes under high path churn; pair with ASan/leaks for full coverage.
 - (void)testManySmallPathsAllocateAndFreeCleanly
 {
