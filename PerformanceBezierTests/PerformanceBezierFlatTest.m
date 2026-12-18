@@ -15,6 +15,29 @@
 
 @implementation PerformanceBezierFlatTest
 
+- (void)assertPolyline:(UIBezierPath *)path from:(CGPoint)start to:(CGPoint)end
+{
+    [path iteratePathWithBlock:^(CGPathElement element, NSUInteger index) {
+        if (index == 0) {
+            XCTAssertTrue(element.type == kCGPathElementMoveToPoint && CGPointEqualToPoint(element.points[0], start));
+        } else {
+            XCTAssertEqual(element.type, kCGPathElementAddLineToPoint, @"Unexpected element at index %lu", (unsigned long)index);
+        }
+    }];
+    XCTAssertTrue(CGPointEqualToPoint(path.currentPoint, end));
+}
+
+- (CGFloat)checkedPeakOfFlattenedChain:(UIBezierPath *)flat
+{
+    [self assertPolyline:flat from:CGPointMake(-100, 0) to:CGPointMake(200, 100)];
+    CGRect bounds = CGPathGetPathBoundingBox(flat.CGPath);
+    XCTAssertEqualWithAccuracy(CGRectGetMinY(bounds), -75, 0.1, @"Trough of the leading cubic");
+    CGFloat peak = CGRectGetMaxY(bounds);
+    XCTAssertGreaterThan(peak, 100, @"The final arch must rise above its endpoints");
+    XCTAssertLessThanOrEqual(peak, 175.1, @"Only a shortfall in the peak is expected");
+    return peak;
+}
+
 - (void)testSimpleFlatPath
 {
     UIBezierPath *testPath = [UIBezierPath bezierPath];
@@ -190,10 +213,9 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     [path addCurveToPoint:CGPointMake(200, 100) controlPoint1:CGPointMake(100, 200) controlPoint2:CGPointMake(200, 200)];
 
     UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
-    XCTAssertTrue(CGPointEqualToPoint(flat.currentPoint, CGPointMake(200, 100)));
 
     // The final arch has y(t) = 100 + 300t(1 - t), peaking at t = 1/2.
-    CGFloat peak = CGRectGetMaxY(CGPathGetPathBoundingBox(flat.CGPath));
+    CGFloat peak = [self checkedPeakOfFlattenedChain:flat];
     XCTExpectFailureInBlock(@"Flattening starts the cubic from the quadratic's unwritten points[2] instead of its endpoint (100, 100).", ^{
         XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the cubic after a quadratic");
     });
@@ -210,10 +232,9 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     [path addQuadCurveToPoint:CGPointMake(200, 100) controlPoint:CGPointMake(150, 250)];
 
     UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
-    XCTAssertTrue(CGPointEqualToPoint(flat.currentPoint, CGPointMake(200, 100)));
 
     // The second quadratic peaks halfway between the baseline and its control point.
-    CGFloat peak = CGRectGetMaxY(CGPathGetPathBoundingBox(flat.CGPath));
+    CGFloat peak = [self checkedPeakOfFlattenedChain:flat];
     XCTExpectFailureInBlock(@"Flattening starts the second quadratic from the first quadratic's unwritten points[2] instead of (100, 100).", ^{
         XCTAssertEqualWithAccuracy(peak, 175, 0.1, @"Peak of the second quadratic");
     });
@@ -227,8 +248,9 @@ static CGFloat CubicArchDeviation(CGPathRef path)
 
     CGFloat tolerance = 0.1;
     UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:tolerance];
+    [self assertPolyline:flat from:CGPointZero to:CGPointMake(100, 0)];
     CGPathRef stroke = CGPathCreateCopyByStrokingPath(flat.CGPath, NULL, 2 * tolerance, kCGLineCapRound, kCGLineJoinRound, 0);
-    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, CGPointZero, NO));
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, CGPointMake(3.125, -9.375), NO), @"Cubic midpoint at t = 1/2");
 
     // Evaluate the cubic where it swings back near the origin. The stroke
     // includes points within tolerance of any segment, even between vertices.
