@@ -27,6 +27,18 @@
     [super tearDown];
 }
 
+- (void)testClosedTriangleAreaAndWinding
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addLineToPoint:CGPointMake(16, 10)];
+    [path addLineToPoint:CGPointMake(16, 14)];
+    [path closePath];
+
+    XCTAssertEqual(path.area, 12);
+    XCTAssertTrue(path.isClockwise);
+}
+
 - (void)testLinearCounterClockwise
 {
     UIBezierPath *simplePath = [UIBezierPath bezierPath];
