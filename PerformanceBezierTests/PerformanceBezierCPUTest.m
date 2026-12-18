@@ -145,6 +145,79 @@
     }
 }
 
+// Each block runs once per path, so the inner loop calls UIKit directly.
+- (void)benchmarkDrawing:(NSString *)kind draw:(void (^)(UIBezierPath *, NSInteger))draw
+{
+    const NSInteger batch = 64;
+    const NSInteger segments = 512;
+    const NSInteger chunk = 16;
+    const NSInteger appends = segments / chunk;
+    UIBezierPath *suffix = [UIBezierPath bezierPath];
+    [suffix moveToPoint:CGPointZero];
+    draw(suffix, chunk);
+
+    for (NSInteger trial = 0; trial <= 7; trial++) {
+        @autoreleasepool {
+            NSMutableArray<UIBezierPath *> *paths = [NSMutableArray arrayWithCapacity:batch];
+            NSMutableArray<UIBezierPath *> *receivers = [NSMutableArray arrayWithCapacity:batch];
+            for (NSInteger i = 0; i < batch; i++) {
+                UIBezierPath *path = [UIBezierPath bezierPath];
+                [path moveToPoint:CGPointZero];
+                [paths addObject:path];
+                UIBezierPath *receiver = [UIBezierPath bezierPath];
+                [receiver moveToPoint:CGPointZero];
+                draw(receiver, chunk);
+                [receivers addObject:receiver];
+            }
+
+            PBCacheStatistics baseline = [UIBezierPath mmpb_cacheStatistics];
+            uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            for (UIBezierPath *path in paths) {
+                draw(path, segments);
+            }
+            uint64_t drawn = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            for (UIBezierPath *receiver in receivers) {
+                for (NSInteger i = 0; i < appends; i++) {
+                    [receiver appendPath:suffix];
+                }
+            }
+            uint64_t appended = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            PBCacheStatistics live = [UIBezierPath mmpb_cacheStatistics];
+
+            // A cold elementCount after append can populate the element cache.
+            // Validate only after both the timer and the memory snapshot.
+            XCTAssertEqual(paths.lastObject.elementCount, segments + 1);
+            XCTAssertEqual(receivers.lastObject.elementCount, (appends + 1) * (chunk + 1));
+            XCTAssertTrue(CGPointEqualToPoint(paths.lastObject.currentPoint, CGPointMake(segments, segments % 7)));
+            XCTAssertTrue(CGPointEqualToPoint(receivers.lastObject.currentPoint, suffix.currentPoint));
+            if (trial) {
+                NSLog(@"PBDrawing kind=%@ trial=%ld segment_ns=%.2f append_ns=%.2f cache_bytes=%ld cache_blocks=%ld",
+                      kind, (long)trial, (drawn - start) / (double)(batch * segments), (appended - drawn) / (double)(batch * appends),
+                      (long)live.liveBytes - (long)baseline.liveBytes, (long)live.liveAllocations - (long)baseline.liveAllocations);
+            }
+        }
+    }
+}
+
+- (void)testDrawingTiming
+{
+    [self benchmarkDrawing:@"line" draw:^(UIBezierPath *path, NSInteger count) {
+        for (NSInteger i = 1; i <= count; i++) {
+            [path addLineToPoint:CGPointMake(i, i % 7)];
+        }
+    }];
+    [self benchmarkDrawing:@"quadratic" draw:^(UIBezierPath *path, NSInteger count) {
+        for (NSInteger i = 1; i <= count; i++) {
+            [path addQuadCurveToPoint:CGPointMake(i, i % 7) controlPoint:CGPointMake(i - 0.5, i % 7 + 2)];
+        }
+    }];
+    [self benchmarkDrawing:@"cubic" draw:^(UIBezierPath *path, NSInteger count) {
+        for (NSInteger i = 1; i <= count; i++) {
+            [path addCurveToPoint:CGPointMake(i, i % 7) controlPoint1:CGPointMake(i - 0.75, i % 7 - 2) controlPoint2:CGPointMake(i - 0.25, i % 7 + 2)];
+        }
+    }];
+}
+
 - (CGPoint) randomPointNear:(CGPoint)otherPoint {
     return [self randomPointNear:otherPoint close:YES];
 }
