@@ -181,6 +181,52 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     XCTAssertEqualWithAccuracy([flatPath length], [testPath length], 0.5);
 }
 
+- (void)testFlattenCubicAfterQuadratic
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(-100, 0)];
+    [path addCurveToPoint:CGPointZero controlPoint1:CGPointMake(-100, -100) controlPoint2:CGPointMake(0, -100)];
+    [path addQuadCurveToPoint:CGPointMake(100, 100) controlPoint:CGPointMake(100, 0)];
+    [path addCurveToPoint:CGPointMake(200, 100) controlPoint1:CGPointMake(100, 200) controlPoint2:CGPointMake(200, 200)];
+
+    UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+
+    // The final arch has y(t) = 100 + 300t(1 - t), peaking at t = 1/2.
+    XCTAssertEqualWithAccuracy(CGRectGetMaxY(CGPathGetPathBoundingBox(flat.CGPath)), 175, 0.1);
+}
+
+- (void)testFlattenConsecutiveQuadratics
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addQuadCurveToPoint:CGPointMake(100, 100) controlPoint:CGPointMake(50, -50)];
+    [path addQuadCurveToPoint:CGPointMake(200, 100) controlPoint:CGPointMake(150, 250)];
+
+    UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+
+    // The second quadratic peaks halfway between the baseline and its control point.
+    XCTAssertEqualWithAccuracy(CGRectGetMaxY(CGPathGetPathBoundingBox(flat.CGPath)), 175, 0.1);
+}
+
+- (void)testFlattenCubicNearItsStartingPoint
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(100, 0) controlPoint1:CGPointMake(0, 75) controlPoint2:CGPointMake(-25, -100)];
+
+    CGFloat tolerance = 0.1;
+    UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:tolerance];
+    CGPathRef stroke = CGPathCreateCopyByStrokingPath(flat.CGPath, NULL, 2 * tolerance, kCGLineCapRound, kCGLineJoinRound, 0);
+
+    // Evaluate the cubic where it swings back near the origin. The stroke
+    // includes points within tolerance of any segment, even between vertices.
+    CGFloat t = 7.0 / 16.0;
+    CGFloat s = 1 - t;
+    CGPoint point = CGPointMake(100 * t * t * t - 75 * s * t * t, 225 * s * s * t - 300 * s * t * t);
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, point, NO), @"Curve outside flattened stroke at t = %g", t);
+    CGPathRelease(stroke);
+}
+
 - (void)testFlattenCubic {
     UIBezierPath *testPath = [UIBezierPath bezierPath];
     [testPath moveToPoint:CGPointMake(100, 100)];
