@@ -8,6 +8,18 @@
 
 #import "PerformanceBezierAbstractTest.h"
 
+static CGPoint EndDirection(UIBezierPath *path)
+{
+    CGFloat angle = path.tangentAtEnd;
+    return CGPointMake(cos(angle), sin(angle));
+}
+
+#define XCTAssertDirection(direction, expectedX, expectedY) do { \
+    CGPoint actual = (direction); \
+    CGPoint expected = CGPointMake(expectedX, expectedY); \
+    XCTAssertEqualWithAccuracy(hypot(actual.x - expected.x, actual.y - expected.y), 0, 0.0001, @"Expected %@, got %@", NSStringFromCGPoint(expected), NSStringFromCGPoint(actual)); \
+} while (0)
+
 @interface PerformanceBezierElementTest : PerformanceBezierAbstractTest
 
 @end
@@ -58,6 +70,22 @@
 
     XCTAssertEqual(tangent.x, 0);
     XCTAssertEqual(tangent.y, -1);
+}
+
+- (void)testTangentsOnQuadraticAndCubicCurves
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addQuadCurveToPoint:CGPointMake(30, 120) controlPoint:CGPointMake(30, 0)];
+    // The quadratic derivative is (60(1-t), 240t).
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:0.25], 0.6, 0.8);
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path addCurveToPoint:CGPointMake(110, 120) controlPoint1:CGPointMake(30, 200) controlPoint2:CGPointMake(110, 200)];
+    // The cubic derivative is (480t(1-t), 240(1-2t)).
+    XCTAssertDirection([path tangentOnPathAtElement:2 andTValue:0.75], 0.6, -0.8);
+    XCTAssertDirection([path tangentOnPathAtElement:2 andTValue:1], 0, -1);
+    XCTAssertDirection(EndDirection(path), 0, -1);
 }
 
 - (void)testEndTangentAfterAddingLineToCGPath {
