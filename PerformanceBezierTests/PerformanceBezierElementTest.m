@@ -143,6 +143,27 @@ static CGPoint EndDirection(UIBezierPath *path)
     XCTAssertDirection(EndDirection(path), 0.6, 0.8);
 }
 
+- (void)testClockwiseArcUpdatesLineTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(150, 50)];
+    [path addLineToPoint:CGPointMake(150, 100)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    // Follow the circle from its rightmost point to the bottom, heading left.
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI_2 clockwise:YES];
+    XCTAssertDirection(EndDirection(path), -1, 0);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -1, 0);
+}
+
+- (void)testCounterclockwiseArcEndTangent
+{
+    // Traversing from the bottom to the rightmost point ends heading up.
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:M_PI_2 endAngle:0 clockwise:NO];
+    XCTAssertDirection(EndDirection(path), 0, -1);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, -1);
+}
+
 - (void)testEndTangentAfterAddingLineToCGPath {
     CGMutablePathRef cgPath = CGPathCreateMutable();
     CGPathMoveToPoint(cgPath, NULL, 10, 20);
