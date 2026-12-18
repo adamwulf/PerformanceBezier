@@ -258,16 +258,14 @@ static char BEZIER_PROPERTIES;
         elementIndex += 1;
         tVal = 0;
     } else if ([self elementAtIndex:elementIndex].type == kCGPathElementCloseSubpath) {
-        CGPoint points[3];
-        CGPathElement ele = [self elementAtIndex:elementIndex - 1 associatedPoints:points];
-        CGPoint elePoint = points[[UIBezierPath numberOfPointsForElement:ele] - 1];
-        CGPoint firstPoint = [self firstPoint];
-        if (elementIndex > 1 && CGPointEqualToPoint(firstPoint, elePoint)) {
-            // it's a close path that won't create a line to the start of the path, we're already here.
+        CGPoint bezier[4];
+        [self fillBezier:bezier forElement:elementIndex];
+        if (elementIndex > 1 && CGPointEqualToPoint(bezier[0], bezier[3])) {
+            // it's a close path that won't create a line to the start of the subpath, we're already here.
             // so instead get the tangent at the end of the previous element
             return [self tangentOnPathAtElement:elementIndex - 1 andTValue:1.0];
         } else {
-            CGPoint tan = CGPointMake(firstPoint.x - elePoint.x, firstPoint.y - elePoint.y);
+            CGPoint tan = CGPointMake(bezier[3].x - bezier[0].x, bezier[3].y - bezier[0].y);
             CGFloat mag = sqrt(tan.x * tan.x + tan.y * tan.y);
             return CGPointMake(tan.x / mag, tan.y / mag);
         }
