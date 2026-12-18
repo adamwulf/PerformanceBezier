@@ -91,26 +91,9 @@ static XCTExpectedFailureOptions *expectAssertionOnlyIf(BOOL matchesKnownBug)
     UIBezierPath *path = [self mixedPath];
     UIBezierPath *slice = [path bezierPathByTrimmingElement:3 fromTValue:0.15 toTValue:0.8];
 
+    [self assertPath:slice element:1 follows:cubicPoint fromT:0.15 toT:0.8];
     XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
-    NSMutableArray<NSString *> *mismatches = [NSMutableArray array];
-    __block NSUInteger staleStartSamples = 0;
-    [self samplePath:slice element:1 fromT:0.15 toT:0.8 check:^(CGFloat t, CGPoint actual) {
-        CGPoint expected = cubicPoint(t);
-        XCTAssertEqualWithAccuracy(actual.y, expected.y, 1e-5, @"Cubic at original t=%g", t);
-        XCTAssertTrue(isfinite(actual.x), @"Nonfinite cubic x at original t=%g", t);
-        // Only the start point changes, with Bernstein weight (1 - t)^3.
-        CGFloat staleX = expected.x - 90 * pow(1 - t, 3);
-        if (fabs(actual.x - staleX) <= 1e-5) {
-            staleStartSamples++;
-        }
-        if (fabs(actual.x - expected.x) > 1e-5) {
-            [mismatches addObject:[NSString stringWithFormat:@"t=%g expected x=%g, got %g", t, expected.x, actual.x]];
-        }
-    }];
-    XCTExpectFailureWithOptionsInBlock(@"Range trimming ignores the preceding quadratic endpoint (100, 20) and starts the cubic at (10, 20).", expectAssertionOnlyIf(staleStartSamples == 4), ^{
-        XCTAssertEqual(mismatches.count, 0, @"%@", [mismatches componentsJoinedByString:@"\n"]);
-    });
 }
 
 static CGFloat pathLength(UIBezierPath *path)
