@@ -35,7 +35,6 @@
           lastPoint = element.points[2];
       } else if (element.type == kCGPathElementCloseSubpath) {
           sum += [self calculateAreaFor:lastMoveTo andPoint:lastPoint];
-          lastPoint = element.points[0];
           lastPoint = lastMoveTo;
       }
     }];
