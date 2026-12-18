@@ -88,6 +88,36 @@ static CGPoint EndDirection(UIBezierPath *path)
     XCTAssertDirection(EndDirection(path), 0, -1);
 }
 
+- (void)testTangentsFromCGPath
+{
+    CGMutablePathRef line = CGPathCreateMutable();
+    CGPathMoveToPoint(line, NULL, 10, 20);
+    CGPathAddLineToPoint(line, NULL, 10, 80);
+    UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:line];
+    CGPathRelease(line);
+
+    XCTAssertDirection(EndDirection(path), 0, 1);
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0, 1);
+}
+
+- (void)testReplacingCGPathUpdatesTangents
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(70, 20)];
+    [path addLineToPoint:CGPointMake(10, 20)];
+    XCTAssertDirection(EndDirection(path), -1, 0);
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], -1, 0);
+
+    CGMutablePathRef line = CGPathCreateMutable();
+    CGPathMoveToPoint(line, NULL, 10, 80);
+    CGPathAddLineToPoint(line, NULL, 10, 20);
+    path.CGPath = line;
+    CGPathRelease(line);
+
+    XCTAssertDirection(EndDirection(path), 0, -1);
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0, -1);
+}
+
 - (void)testEndTangentAfterAddingLineToCGPath {
     CGMutablePathRef cgPath = CGPathCreateMutable();
     CGPathMoveToPoint(cgPath, NULL, 10, 20);
