@@ -686,6 +686,31 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertEqual(rng.length, 2);
 }
 
+- (void)testChangesPositionAfterClosingSecondSubpath
+{
+    CGPoint secondStart = CGPointMake(20, 30);
+    UIBezierPath *line = [UIBezierPath bezierPath];
+    [line moveToPoint:CGPointMake(-50, 10)];
+    [line addLineToPoint:CGPointMake(-30, 20)];
+    [line moveToPoint:secondStart];
+    [line addLineToPoint:CGPointMake(60, -10)];
+    [line addLineToPoint:CGPointMake(100, 70)];
+    [line closePath];
+
+    UIBezierPath *quad = [line copy];
+    [line addLineToPoint:secondStart];
+    [quad addQuadCurveToPoint:secondStart controlPoint:CGPointMake(20, 60)];
+
+    XCTAssertEqual([line elementAtIndex:5].type, kCGPathElementCloseSubpath);
+    XCTAssertEqual([line elementAtIndex:6].type, kCGPathElementAddLineToPoint);
+    XCTAssertEqual([quad elementAtIndex:5].type, kCGPathElementCloseSubpath);
+    XCTAssertEqual([quad elementAtIndex:6].type, kCGPathElementAddQuadCurveToPoint);
+
+    // Both end at the closed subpath's start, but the curve moves toward its control point.
+    XCTAssertFalse([line changesPositionDuringElement:6]);
+    XCTAssertTrue([quad changesPositionDuringElement:6]);
+}
+
 - (void)testSubpathChangesDuring
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
