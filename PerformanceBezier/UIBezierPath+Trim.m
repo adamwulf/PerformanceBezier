@@ -54,7 +54,8 @@
               bez[1] = left[1];
               bez[2] = left[2];
               bez[3] = left[3];
-              [UIBezierPath subdivideBezierAtT:bez bez1:left bez2:right t:fromTValue / toTValue];
+              // At T=0, the first subdivision has already collapsed the curve to its starting point.
+              [UIBezierPath subdivideBezierAtT:bez bez1:left bez2:right t:toTValue == 0 ? 0 : fromTValue / toTValue];
               [outputPath moveToPoint:right[0]];
               [outputPath addCurveToPoint:right[3] controlPoint1:right[1] controlPoint2:right[2]];
           } else if (element.type == kCGPathElementAddLineToPoint || element.type == kCGPathElementCloseSubpath) {
