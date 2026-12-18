@@ -170,10 +170,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
 
     // Follow the circle from its rightmost point to the bottom, heading left.
     [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI_2 clockwise:YES];
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"Adding a clockwise arc leaves tangentAtEnd pointing down along the preceding line.", KnownDirectionFailure(endDirection, 0, 1), ^{
-        XCTAssertDirection(endDirection, -1, 0);
-    });
+    XCTAssertDirection(EndDirection(path), -1, 0);
     XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -1, 0);
 }
 
@@ -181,10 +178,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
 {
     // Traversing from the bottom to the rightmost point ends heading up.
     UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:M_PI_2 endAngle:0 clockwise:NO];
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"The arc factory leaves tangentAtEnd at zero radians for a counterclockwise arc ending upward.", KnownDirectionFailure(endDirection, 1, 0), ^{
-        XCTAssertDirection(endDirection, 0, -1);
-    });
+    XCTAssertDirection(EndDirection(path), 0, -1);
     XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, -1);
 }
 
