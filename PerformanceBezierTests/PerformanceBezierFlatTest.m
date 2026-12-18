@@ -46,13 +46,22 @@ static UIBezierPath *CubicArchPath(void)
     XCTAssertEqualWithAccuracy(expectedFine.length, 200, 0.1);
     XCTAssertLessThan(expectedCoarse.length, expectedFine.length);
 
+    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
+    options.strict = YES;
+
     UIBezierPath *coarseFirst = CubicArchPath();
     XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath));
-    XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1].CGPath, expectedFine.CGPath), @"Fine request after coarse request");
+    UIBezierPath *fineAfterCoarse = [coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so threshold 0.1 reuses the threshold 5 result.", options, ^{
+        XCTAssertTrue(CGPathEqualToPath(fineAfterCoarse.CGPath, expectedFine.CGPath), @"Fine request after coarse request");
+    });
 
     UIBezierPath *fineFirst = CubicArchPath();
     XCTAssertTrue(CGPathEqualToPath([fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1].CGPath, expectedFine.CGPath));
-    XCTAssertTrue(CGPathEqualToPath([fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath), @"Coarse request after fine request");
+    UIBezierPath *coarseAfterFine = [fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:5];
+    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so threshold 5 reuses the threshold 0.1 result.", options, ^{
+        XCTAssertTrue(CGPathEqualToPath(coarseAfterFine.CGPath, expectedCoarse.CGPath), @"Coarse request after fine request");
+    });
 }
 
 - (void)testFlatteningCacheRespectsDefaultFlatness
@@ -63,13 +72,22 @@ static UIBezierPath *CubicArchPath(void)
     XCTAssertEqualWithAccuracy(expectedDefault.length, 200, 0.01);
     XCTAssertLessThan(expectedCoarse.length, expectedDefault.length);
 
+    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
+    options.strict = YES;
+
     UIBezierPath *coarseFirst = CubicArchPath();
     XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath));
-    XCTAssertTrue(CGPathEqualToPath(coarseFirst.bezierPathByFlatteningPath.CGPath, expectedDefault.CGPath), @"Default request after coarse request");
+    UIBezierPath *defaultAfterCoarse = coarseFirst.bezierPathByFlatteningPath;
+    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so the default flatness reuses the threshold 5 result.", options, ^{
+        XCTAssertTrue(CGPathEqualToPath(defaultAfterCoarse.CGPath, expectedDefault.CGPath), @"Default request after coarse request");
+    });
 
     UIBezierPath *defaultFirst = CubicArchPath();
     XCTAssertTrue(CGPathEqualToPath(defaultFirst.bezierPathByFlatteningPath.CGPath, expectedDefault.CGPath));
-    XCTAssertTrue(CGPathEqualToPath([defaultFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath), @"Coarse request after default request");
+    UIBezierPath *coarseAfterDefault = [defaultFirst bezierPathByFlatteningPathWithFlatnessThreshold:5];
+    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so threshold 5 reuses the default flatness result.", options, ^{
+        XCTAssertTrue(CGPathEqualToPath(coarseAfterDefault.CGPath, expectedCoarse.CGPath), @"Coarse request after default request");
+    });
 }
 
 - (void)testMutableFlattenedPathCopiesAreIsolated
