@@ -15,6 +15,107 @@
 
 @implementation PerformanceBezierTrimTest
 
+- (UIBezierPath *)mixedPath
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(-20, 20)];
+    [path addLineToPoint:CGPointMake(10, 20)];
+    [path addQuadCurveToPoint:CGPointMake(100, 20) controlPoint:CGPointMake(40, 110)];
+    [path addCurveToPoint:CGPointMake(220, 20) controlPoint1:CGPointMake(130, -60) controlPoint2:CGPointMake(190, 100)];
+    [path addLineToPoint:CGPointMake(220, 70)];
+    return path;
+}
+
+// Expanded Bernstein polynomials for the two original curves in mixedPath.
+static CGPoint quadraticPoint(CGFloat t)
+{
+    return CGPointMake(10 + 60 * t + 30 * t * t, 20 + 180 * t * (1 - t));
+}
+
+static CGPoint cubicPoint(CGFloat t)
+{
+    return CGPointMake(100 + 90 * t + 90 * t * t - 60 * t * t * t, 20 - 240 * t * (1 - t) * (1 - 2 * t));
+}
+
+- (void)assertPath:(UIBezierPath *)path element:(NSInteger)index follows:(CGPoint (*)(CGFloat))curve fromT:(CGFloat)start toT:(CGFloat)end
+{
+    if (path.elementCount <= index) {
+        XCTFail(@"Missing curve at element %ld for t in [%g, %g]", (long)index, start, end);
+        return;
+    }
+
+    CGPoint bezier[4];
+    [path fillBezier:bezier forElement:index];
+    // Two interior samples distinguish cubics that share endpoints and a midpoint.
+    for (int i = 0; i <= 3; i++) {
+        CGFloat u = i / 3.0;
+        CGFloat t = start + u * (end - start);
+        CGPoint expected = curve(t);
+        CGPoint actual = [UIBezierPath pointAtT:u forBezier:bezier];
+        XCTAssertEqualWithAccuracy(hypot(actual.x - expected.x, actual.y - expected.y), 0, 1e-5,
+                                   @"Element %ld at original t=%g: expected %@, got %@", (long)index, t, NSStringFromCGPoint(expected), NSStringFromCGPoint(actual));
+    }
+}
+
+- (void)testTrimInteriorOfQuadratic
+{
+    UIBezierPath *path = [self mixedPath];
+    UIBezierPath *slice = [path bezierPathByTrimmingElement:2 fromTValue:0.2 toTValue:0.75];
+
+    [self assertPath:slice element:1 follows:quadraticPoint fromT:0.2 toT:0.75];
+    XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+}
+
+- (void)testTrimInteriorOfCubicAfterQuadratic
+{
+    UIBezierPath *path = [self mixedPath];
+    UIBezierPath *slice = [path bezierPathByTrimmingElement:3 fromTValue:0.15 toTValue:0.8];
+
+    [self assertPath:slice element:1 follows:cubicPoint fromT:0.15 toT:0.8];
+    XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+}
+
+static CGFloat pathLength(UIBezierPath *path)
+{
+    return [path lengthOfPathThroughElement:path.elementCount - 1 withAcceptableError:0.001];
+}
+
+- (void)testSplitMixedPathInsideQuadraticAndCubic
+{
+    for (NSInteger index = 2; index <= 3; index++) {
+        UIBezierPath *path = [self mixedPath];
+        CGFloat length = pathLength(path);
+        CGFloat t = 0.35;
+        UIBezierPath *prefix = [path bezierPathByTrimmingToElement:index andTValue:t];
+        UIBezierPath *suffix = [path bezierPathByTrimmingFromElement:index andTValue:t];
+
+        CGPoint (*curve)(CGFloat) = index == 2 ? quadraticPoint : cubicPoint;
+        [self assertPath:prefix element:index follows:curve fromT:0 toT:t];
+        [self assertPath:suffix element:1 follows:curve fromT:t toT:1];
+        if (index == 2) {
+            [self assertPath:suffix element:2 follows:cubicPoint fromT:0 toT:1];
+        } else {
+            [self assertPath:prefix element:2 follows:quadraticPoint fromT:0 toT:1];
+        }
+        XCTAssertTrue(CGPointEqualToPoint(prefix.firstPoint, CGPointMake(-20, 20)));
+        XCTAssertTrue(CGPointEqualToPoint(suffix.lastPoint, CGPointMake(220, 70)));
+        XCTAssertEqualWithAccuracy(pathLength(prefix) + pathLength(suffix), length, 0.01);
+        XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+    }
+}
+
+- (void)testTrimFromWholeCubicAfterQuadratic
+{
+    UIBezierPath *path = [self mixedPath];
+    UIBezierPath *suffix = [path bezierPathByTrimmingFromElement:3];
+
+    [self assertPath:suffix element:1 follows:cubicPoint fromT:0 toT:1];
+    XCTAssertTrue(CGPointEqualToPoint(suffix.lastPoint, CGPointMake(220, 70)));
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+}
+
 - (void)testTrimFromElement
 {
     UIBezierPath* simplePath = [UIBezierPath bezierPath];
