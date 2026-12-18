@@ -1059,6 +1059,27 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testZeroSweepArcFactoryThenRotate
+{
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:0 clockwise:YES];
+
+    // Rotate before any element count or cache lookup can discover the trailing move.
+    [path applyTransform:CGAffineTransformMakeRotation(M_PI_2)];
+
+    // Inspect the actual CGPath elements without updating the element caches.
+    __block NSUInteger count = 0;
+    [path iteratePathWithBlock:^(CGPathElement element, NSUInteger idx) {
+        count++;
+        XCTAssertEqual(element.type, kCGPathElementMoveToPoint);
+        if (element.type == kCGPathElementMoveToPoint) {
+            XCTAssertEqualWithAccuracy(element.points[0].x, -100, DirectionTolerance);
+            XCTAssertEqualWithAccuracy(element.points[0].y, 150, DirectionTolerance);
+        }
+    }];
+    XCTAssertEqual(count, 1);
+    XCTAssertEqualWithAccuracy(path.tangentAtEnd, 0, DirectionTolerance);
+}
+
 - (void)testZeroSweepArcOnEmptyPathThenFirstPointThenMove
 {
     UIBezierPath *path = [self zeroSweepArc];

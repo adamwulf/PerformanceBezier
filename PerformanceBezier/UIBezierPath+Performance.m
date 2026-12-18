@@ -801,7 +801,10 @@ static CGFloat arcEndTangent(CGFloat endAngle, BOOL clockwise)
 + (UIBezierPath *)swizzle_bezierPathWithArcCenter:(CGPoint)center radius:(CGFloat)radius startAngle:(CGFloat)startAngle endAngle:(CGFloat)endAngle clockwise:(BOOL)clockwise
 {
     UIBezierPath *path = [self swizzle_bezierPathWithArcCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
-    if (startAngle != endAngle && radius > 0) {
+    if (startAngle == endAngle) {
+        // A zero-sweep factory arc consists of a single move to its start.
+        path.pathProperties.lastAddedElementWasMoveTo = YES;
+    } else if (radius > 0) {
         path.pathProperties.tangentAtEnd = arcEndTangent(endAngle, clockwise);
     }
     return path;
