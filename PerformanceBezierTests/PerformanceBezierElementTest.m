@@ -164,6 +164,18 @@ static CGPoint EndDirection(UIBezierPath *path)
     XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, -1);
 }
 
+- (void)testEndTangentFollowsClosingEdge
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addLineToPoint:CGPointMake(40, 10)];
+    [path addLineToPoint:CGPointMake(40, 50)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path closePath];
+    XCTAssertDirection(EndDirection(path), -0.6, -0.8);
+}
+
 - (void)testEndTangentAfterAddingLineToCGPath {
     CGMutablePathRef cgPath = CGPathCreateMutable();
     CGPathMoveToPoint(cgPath, NULL, 10, 20);
