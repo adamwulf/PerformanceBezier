@@ -9,6 +9,25 @@
 #import "PerformanceBezierAbstractTest.h"
 #import <XCTest/XCTest.h>
 
+// Use the framework's own element copies so a close has no points, even
+// when Core Graphics supplies a scratch buffer during iteration.
+@interface PBCopiedElementPath : UIBezierPath
+@end
+
+@implementation PBCopiedElementPath
+
+- (void)iteratePathWithBlock:(void (^)(CGPathElement element, NSUInteger idx))block
+{
+    [super iteratePathWithBlock:^(CGPathElement element, NSUInteger idx) {
+      CGPathElement *copy = [UIBezierPath copyCGPathElement:&element];
+      block(*copy, idx);
+      free(copy->points);
+      free(copy);
+    }];
+}
+
+@end
+
 @interface PerformanceBezierClockwiseTest : PerformanceBezierAbstractTest
 
 @end
@@ -25,6 +44,29 @@
 {
     // Put teardown code here; it will be run once, after the last test case.
     [super tearDown];
+}
+
+- (void)testClosedTriangleAreaAndWinding
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addLineToPoint:CGPointMake(16, 10)];
+    [path addLineToPoint:CGPointMake(16, 14)];
+    [path closePath];
+
+    XCTAssertEqual(path.area, 12);
+    XCTAssertTrue(path.isClockwise);
+}
+
+- (void)testClosedTriangleWindingWithCopiedElements
+{
+    UIBezierPath *path = [[PBCopiedElementPath alloc] init];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addLineToPoint:CGPointMake(16, 10)];
+    [path addLineToPoint:CGPointMake(16, 14)];
+    [path closePath];
+
+    XCTAssertTrue(path.isClockwise);
 }
 
 - (void)testLinearCounterClockwise
