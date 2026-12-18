@@ -854,6 +854,31 @@
     XCTAssertEqualWithAccuracy([path lastPoint].y, 150, 0.0001);
 }
 
+- (void)testAppendEmptyPathPreservesGeometryAndCaches
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addCurveToPoint:CGPointMake(30, 30) controlPoint1:CGPointMake(10, 20) controlPoint2:CGPointMake(20, 20)];
+    [self fillCachesOfPath:path];
+    UIBezierPath *flattened = [path bezierPathByFlatteningPathAndImmutable:YES];
+    CGPathRef before = CGPathCreateCopy(path.CGPath);
+    CGPoint lastPoint = [path lastPoint];
+    CGFloat tangent = [path tangentAtEnd];
+    XCTAssertTrue(CGPointEqualToPoint(lastPoint, CGPointMake(30, 30)));
+    XCTAssertEqualWithAccuracy(tangent, M_PI_4, 0.0001);
+
+    UIBezierPath *empty = [UIBezierPath bezierPath];
+    [self fillCachesOfPath:empty];
+    [path appendPath:empty];
+
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, before));
+    CGPathRelease(before);
+    XCTAssertTrue(CGPointEqualToPoint([path lastPoint], lastPoint), @"%@ should be %@", NSStringFromCGPoint([path lastPoint]), NSStringFromCGPoint(lastPoint));
+    XCTAssertEqualWithAccuracy([path tangentAtEnd], tangent, 0.0001);
+    XCTAssertEqual([path bezierPathByFlatteningPathAndImmutable:YES], flattened);
+    [self assertCachesOfPathMatchCGPath:path];
+}
+
 - (void)testMoveAfterArchivingAPathThatEndsInAMove
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
