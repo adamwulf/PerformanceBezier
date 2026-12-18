@@ -665,6 +665,12 @@ static void cacheCGPathFlags(UIBezierPath *path)
         return;
     }
 
+    NSInteger startIndex = [self elementCount] - 1;
+    while (startIndex > 0 && [self elementAtIndex:startIndex].type != kCGPathElementMoveToPoint) {
+        startIndex--;
+    }
+    CGPoint subpathStart = [self elementAtIndex:startIndex].points[0];
+
     UIBezierPathProperties *props = [self pathProperties];
     [props resetSubpathRangeCount];
     props.isClosed = YES;
@@ -678,10 +684,9 @@ static void cacheCGPathFlags(UIBezierPath *path)
         props.cachedElementCount = props.cachedElementCount + 1;
     }
     [self swizzle_closePath];
-    // closing returns to the start of the closed subpath, which is not the path's
-    // firstPoint when the path has more than one subpath
+    // After appendPath: UIKit's currentPoint can return the first subpath's start.
     props.hasLastPoint = YES;
-    props.lastPoint = [self currentPoint];
+    props.lastPoint = subpathStart;
 }
 - (CGRect)swizzle_bounds
 {
