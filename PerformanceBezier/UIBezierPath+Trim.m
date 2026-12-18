@@ -17,13 +17,15 @@
  */
 - (UIBezierPath *)bezierPathByTrimmingElement:(NSInteger)elementIndex fromTValue:(double)fromTValue toTValue:(double)toTValue
 {
+    __block CGPoint subpathStart = CGPointZero;
     __block CGPoint previousEndpoint;
     __block UIBezierPath *outputPath = [self buildEmptyPath];
     [self iteratePathWithBlock:^(CGPathElement element, NSUInteger currentIndex) {
       if (currentIndex < elementIndex) {
           if (element.type == kCGPathElementMoveToPoint) {
               // moveto
-              previousEndpoint = element.points[0];
+              subpathStart = element.points[0];
+              previousEndpoint = subpathStart;
           } else if (element.type == kCGPathElementAddCurveToPoint) {
               // curve
               previousEndpoint = element.points[2];
@@ -32,6 +34,8 @@
           } else if (element.type == kCGPathElementAddLineToPoint) {
               // line
               previousEndpoint = element.points[0];
+          } else if (element.type == kCGPathElementCloseSubpath) {
+              previousEndpoint = subpathStart;
           }
       } else if (currentIndex == elementIndex) {
           if (element.type == kCGPathElementMoveToPoint) {
@@ -53,13 +57,12 @@
               [UIBezierPath subdivideBezierAtT:bez bez1:left bez2:right t:fromTValue / toTValue];
               [outputPath moveToPoint:right[0]];
               [outputPath addCurveToPoint:right[3] controlPoint1:right[1] controlPoint2:right[2]];
-          } else if (element.type == kCGPathElementAddLineToPoint) {
-              // line
-              CGPoint startPoint = CGPointMake(previousEndpoint.x + fromTValue * (element.points[0].x - previousEndpoint.x),
-                                               previousEndpoint.y + fromTValue * (element.points[0].y - previousEndpoint.y));
-              CGPoint endPoint = CGPointMake(previousEndpoint.x + toTValue * (element.points[0].x - previousEndpoint.x),
-                                             previousEndpoint.y + toTValue * (element.points[0].y - previousEndpoint.y));
-              previousEndpoint = element.points[0];
+          } else if (element.type == kCGPathElementAddLineToPoint || element.type == kCGPathElementCloseSubpath) {
+              CGPoint lineEnd = element.type == kCGPathElementCloseSubpath ? subpathStart : element.points[0];
+              CGPoint startPoint = CGPointMake(previousEndpoint.x + fromTValue * (lineEnd.x - previousEndpoint.x),
+                                               previousEndpoint.y + fromTValue * (lineEnd.y - previousEndpoint.y));
+              CGPoint endPoint = CGPointMake(previousEndpoint.x + toTValue * (lineEnd.x - previousEndpoint.x),
+                                             previousEndpoint.y + toTValue * (lineEnd.y - previousEndpoint.y));
               [outputPath moveToPoint:startPoint];
               [outputPath addLineToPoint:endPoint];
           }
