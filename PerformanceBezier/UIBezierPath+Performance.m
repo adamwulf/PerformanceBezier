@@ -734,6 +734,13 @@ static char BEZIER_PROPERTIES;
         // the appended path's start becomes the first point; -firstPoint finds it
         props.hasFirstPoint = NO;
     }
+    // isClosed means any subpath is closed, so either path can establish it.
+    if (bezierPathProps.knowsIfClosed && bezierPathProps.isClosed) {
+        props.isClosed = YES;
+        props.knowsIfClosed = YES;
+    } else if (!bezierPathProps.knowsIfClosed) {
+        props.knowsIfClosed = props.knowsIfClosed && props.isClosed;
+    }
     [self swizzle_appendPath:bezierPath];
     props.hasLastPoint = bezierPathProps.hasLastPoint;
     props.lastPoint = bezierPathProps.lastPoint;
