@@ -238,7 +238,6 @@ static void recordStrokeElement(void *context, const CGPathElement *element)
     XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:4], NSMakeRange(3, 2)));
 
     [drawing closePath];
-    CGPoint currentPoint = drawing.currentPoint;
     CGPoint lastPoint = drawing.lastPoint;
 
     // Compare the raw commands independently of UIKit's current point.
@@ -255,20 +254,9 @@ static void recordStrokeElement(void *context, const CGPathElement *element)
     XCTAssertEqualObjects(elements, expected);
     XCTAssertEqualWithAccuracy(drawing.length, 12, 0.0001);
 
-    BOOL returnsFirstMove = CGPointEqualToPoint(currentPoint, CGPointZero);
-    XCTAssertTrue(returnsFirstMove || CGPointEqualToPoint(currentPoint, strokeStart), @"Unexpected UIKit currentPoint %@", NSStringFromCGPoint(currentPoint));
-    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
-    options.enabled = returnsFirstMove;
-    options.strict = YES;
-    options.issueMatcher = ^BOOL(XCTIssue *issue) {
-      return issue.type == XCTIssueTypeAssertionFailure && CGPointEqualToPoint(lastPoint, CGPointZero);
-    };
-    XCTExpectFailureWithOptionsInBlock(@"After append and close, lastPoint caches UIKit's currentPoint at the first move instead of the appended move.", options, ^{
-      XCTAssertTrue(CGPointEqualToPoint(lastPoint, strokeStart), @"Expected lastPoint %@, got %@ (currentPoint %@, CGPath %@)",
-                    NSStringFromCGPoint(strokeStart), NSStringFromCGPoint(lastPoint),
-                    NSStringFromCGPoint(currentPoint), NSStringFromCGPoint(CGPathGetCurrentPoint(drawing.CGPath)));
-    });
-
+    XCTAssertTrue(CGPointEqualToPoint(lastPoint, strokeStart), @"Expected lastPoint %@, got %@ (currentPoint %@, CGPath %@)",
+                  NSStringFromCGPoint(strokeStart), NSStringFromCGPoint(lastPoint),
+                  NSStringFromCGPoint(drawing.currentPoint), NSStringFromCGPoint(CGPathGetCurrentPoint(drawing.CGPath)));
     XCTAssertTrue(drawing.isClosed);
     XCTAssertTrue([drawing changesPositionDuringElement:5]);
     XCTAssertTrue(NSEqualRanges([drawing subpathRangeForElement:4], NSMakeRange(3, 3)));
