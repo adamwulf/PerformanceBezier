@@ -86,23 +86,12 @@ static CGFloat CubicArchDeviation(CGPathRef path)
 
 - (void)testFlatteningCacheRespectsFlatnessThreshold
 {
-    UIBezierPath *expectedCoarse = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:5];
-
     // The cubic has speed 300 * (1 - 2t + 2t^2), giving an exact arc length of 200.
-    [self assertFlattenedArch:expectedCoarse end:CGPointMake(100, 0) length:200 tolerance:5];
-
     UIBezierPath *coarseFirst = CubicArchPath();
     [self assertFlattenedArch:[coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5] end:CGPointMake(100, 0) length:200 tolerance:5];
     UIBezierPath *fineAfterCoarse = [coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
     CGFloat fineDeviation = [self assertFlattenedArch:fineAfterCoarse end:CGPointMake(100, 0) length:200 tolerance:5];
-    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
-    options.strict = YES;
-    options.issueMatcher = ^BOOL(XCTIssue *issue) {
-        return issue.type == XCTIssueTypeAssertionFailure && CGPathEqualToPath(fineAfterCoarse.CGPath, expectedCoarse.CGPath);
-    };
-    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so threshold 0.1 reuses the threshold 5 result.", options, ^{
-        XCTAssertLessThanOrEqual(fineDeviation, 0.1, @"Fine request after coarse request exceeds flatness 0.1");
-    });
+    XCTAssertLessThanOrEqual(fineDeviation, 0.1, @"Fine request after coarse request exceeds flatness 0.1");
 
     UIBezierPath *fineFirst = CubicArchPath();
     [self assertFlattenedArch:[fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1] end:CGPointMake(100, 0) length:200 tolerance:0.1];
@@ -112,21 +101,11 @@ static CGFloat CubicArchDeviation(CGPathRef path)
 
 - (void)testFlatteningCacheRespectsDefaultFlatness
 {
-    UIBezierPath *expectedCoarse = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:5];
-    [self assertFlattenedArch:expectedCoarse end:CGPointMake(100, 0) length:200 tolerance:5];
-
     UIBezierPath *coarseFirst = CubicArchPath();
     [self assertFlattenedArch:[coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5] end:CGPointMake(100, 0) length:200 tolerance:5];
     UIBezierPath *defaultAfterCoarse = coarseFirst.bezierPathByFlatteningPath;
     CGFloat defaultDeviation = [self assertFlattenedArch:defaultAfterCoarse end:CGPointMake(100, 0) length:200 tolerance:5];
-    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
-    options.strict = YES;
-    options.issueMatcher = ^BOOL(XCTIssue *issue) {
-        return issue.type == XCTIssueTypeAssertionFailure && CGPathEqualToPath(defaultAfterCoarse.CGPath, expectedCoarse.CGPath);
-    };
-    XCTExpectFailureWithOptionsInBlock(@"The cache has a single stored flattened path, so the default flatness reuses the threshold 5 result.", options, ^{
-        XCTAssertLessThanOrEqual(defaultDeviation, 0.01, @"Default request after coarse request exceeds flatness 0.01");
-    });
+    XCTAssertLessThanOrEqual(defaultDeviation, 0.01, @"Default request after coarse request exceeds flatness 0.01");
 
     UIBezierPath *defaultFirst = CubicArchPath();
     [self assertFlattenedArch:defaultFirst.bezierPathByFlatteningPath end:CGPointMake(100, 0) length:200 tolerance:0.01];
