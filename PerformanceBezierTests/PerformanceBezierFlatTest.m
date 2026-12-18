@@ -259,6 +259,41 @@ static CGFloat CubicArchDeviation(CGPathRef path)
     CGPathRelease(stroke);
 }
 
+- (void)testFlattenCubicWithinToleranceAwayFromSubdivisionMidpoint
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(100, 0) controlPoint1:CGPointMake(125, -50) controlPoint2:CGPointMake(25, -100)];
+
+    CGFloat tolerance = 1;
+    UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:tolerance];
+    [self assertPolyline:flat from:CGPointZero to:CGPointMake(100, 0)];
+
+    // On [1/2, 3/4] the midpoint is within 1 of the chord, but the curve
+    // extends past the start of that segment. Evaluate the cubic at t = 9/16.
+    CGFloat t = 9.0 / 16.0;
+    CGPoint point = CGPointMake(t * (375 - 675 * t + 400 * t * t), 150 * t * (t * t - 1));
+    CGPathRef stroke = CGPathCreateCopyByStrokingPath(flat.CGPath, NULL, 2 * tolerance, kCGLineCapRound, kCGLineJoinRound, 0);
+    XCTAssertTrue(CGPathContainsPoint(stroke, NULL, point, NO), @"Cubic point %@ at t = 9/16 is more than %g from the flattened path", NSStringFromCGPoint(point), tolerance);
+    CGPathRelease(stroke);
+}
+
+- (void)testFlattenCubicWhenSubdivisionMidpointEqualsItsStart
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(-18, -108)];
+    [path addCurveToPoint:CGPointMake(6, 0) controlPoint1:CGPointMake(14, 48) controlPoint2:CGPointMake(-10, -12)];
+
+    CGFloat tolerance = 0.1;
+    UIBezierPath *flat = [path bezierPathByFlatteningPathWithFlatnessThreshold:tolerance];
+    [self assertPolyline:flat from:CGPointMake(-18, -108) to:CGPointMake(6, 0)];
+
+    // The right half starts at (0, 0) and returns there at its midpoint.
+    // Between them, y(t) = 36(2t - 1)(4t - 3)(t - 1) gives y(5/8) = 1.6875.
+    CGRect bounds = CGPathGetPathBoundingBox(flat.CGPath);
+    XCTAssertGreaterThanOrEqual(CGRectGetMaxY(bounds), 1.6875 - tolerance, @"Missing the rise at t = 5/8");
+}
+
 - (void)testFlattenCubic {
     UIBezierPath *testPath = [UIBezierPath bezierPath];
     [testPath moveToPoint:CGPointMake(100, 100)];
