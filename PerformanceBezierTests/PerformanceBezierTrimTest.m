@@ -208,4 +208,63 @@ static CGFloat pathLength(UIBezierPath *path)
     XCTAssert([slice isEqualToBezierPath:key withAccuracy:0.00001]);
 }
 
+- (UIBezierPath *)pathWithClosedSecondSubpath
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(-50, 10)];
+    [path addLineToPoint:CGPointMake(-30, 20)];
+    [path moveToPoint:CGPointMake(20, 30)];
+    [path addLineToPoint:CGPointMake(60, -10)];
+    [path addLineToPoint:CGPointMake(100, 70)];
+    [path closePath];
+    return path;
+}
+
+- (void)assertTrimOfPath:(UIBezierPath *)path element:(NSInteger)index startsAt:(CGPoint)start endsAt:(CGPoint)end
+{
+    CGPathRef original = CGPathCreateCopy(path.CGPath);
+    UIBezierPath *slice = [path bezierPathByTrimmingElement:index fromTValue:0.25 toTValue:0.625];
+    XCTAssertTrue(CGPathEqualToPath(path.CGPath, original));
+    CGPathRelease(original);
+
+    XCTAssertEqual(slice.elementCount, 2);
+    if (slice.elementCount != 2) {
+        return;
+    }
+    CGPoint movePoints[3] = {0}, linePoints[3] = {0};
+    XCTAssertEqual([slice elementAtIndex:0 associatedPoints:movePoints].type, kCGPathElementMoveToPoint);
+    XCTAssertEqual([slice elementAtIndex:1 associatedPoints:linePoints].type, kCGPathElementAddLineToPoint);
+    XCTAssertEqualWithAccuracy(movePoints[0].x, start.x, 0.00001);
+    XCTAssertEqualWithAccuracy(movePoints[0].y, start.y, 0.00001);
+    XCTAssertEqualWithAccuracy(linePoints[0].x, end.x, 0.00001);
+    XCTAssertEqualWithAccuracy(linePoints[0].y, end.y, 0.00001);
+}
+
+- (void)testTrimRangeOfSecondSubpathClosingEdge
+{
+    UIBezierPath *path = [self pathWithClosedSecondSubpath];
+    XCTAssertEqual([path elementAtIndex:5].type, kCGPathElementCloseSubpath);
+
+    // (100, 70) + t * (-80, -40) returns to the second move.
+    [self assertTrimOfPath:path element:5 startsAt:CGPointMake(80, 60) endsAt:CGPointMake(50, 45)];
+}
+
+- (void)testTrimRangeOfLineAfterClose
+{
+    UIBezierPath *path = [self pathWithClosedSecondSubpath];
+    [path addLineToPoint:CGPointMake(-20, 110)];
+
+    // UIKit may insert a move between the close and the final line.
+    __block NSInteger lineIndex = NSNotFound;
+    [path iteratePathWithBlock:^(CGPathElement element, NSUInteger index) {
+        if (index > 5 && element.type == kCGPathElementAddLineToPoint) {
+            lineIndex = index;
+        }
+    }];
+    XCTAssertNotEqual(lineIndex, NSNotFound);
+
+    // (20, 30) + t * (-40, 80) starts at the closed subpath's move.
+    [self assertTrimOfPath:path element:lineIndex startsAt:CGPointMake(10, 50) endsAt:CGPointMake(-5, 80)];
+}
+
 @end
