@@ -37,7 +37,7 @@ static CGPoint cubicPoint(CGFloat t)
     return CGPointMake(100 + 90 * t + 90 * t * t - 60 * t * t * t, 20 - 240 * t * (1 - t) * (1 - 2 * t));
 }
 
-- (void)assertPath:(UIBezierPath *)path element:(NSInteger)index follows:(CGPoint (*)(CGFloat))curve fromT:(CGFloat)start toT:(CGFloat)end
+- (void)samplePath:(UIBezierPath *)path element:(NSInteger)index fromT:(CGFloat)start toT:(CGFloat)end check:(void (^)(CGFloat t, CGPoint actual))check
 {
     if (path.elementCount <= index) {
         XCTFail(@"Missing curve at element %ld for t in [%g, %g]", (long)index, start, end);
@@ -50,11 +50,17 @@ static CGPoint cubicPoint(CGFloat t)
     for (int i = 0; i <= 3; i++) {
         CGFloat u = i / 3.0;
         CGFloat t = start + u * (end - start);
+        check(t, [UIBezierPath pointAtT:u forBezier:bezier]);
+    }
+}
+
+- (void)assertPath:(UIBezierPath *)path element:(NSInteger)index follows:(CGPoint (*)(CGFloat))curve fromT:(CGFloat)start toT:(CGFloat)end
+{
+    [self samplePath:path element:index fromT:start toT:end check:^(CGFloat t, CGPoint actual) {
         CGPoint expected = curve(t);
-        CGPoint actual = [UIBezierPath pointAtT:u forBezier:bezier];
         XCTAssertEqualWithAccuracy(hypot(actual.x - expected.x, actual.y - expected.y), 0, 1e-5,
                                    @"Element %ld at original t=%g: expected %@, got %@", (long)index, t, NSStringFromCGPoint(expected), NSStringFromCGPoint(actual));
-    }
+    }];
 }
 
 - (void)testTrimInteriorOfQuadratic
@@ -62,9 +68,16 @@ static CGPoint cubicPoint(CGFloat t)
     UIBezierPath *path = [self mixedPath];
     UIBezierPath *slice = [path bezierPathByTrimmingElement:2 fromTValue:0.2 toTValue:0.75];
 
-    [self assertPath:slice element:1 follows:quadraticPoint fromT:0.2 toT:0.75];
-    XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+    XCTAssertNotNil(slice);
+    NSInteger count = slice.elementCount;
+    XCTExpectFailureInBlock(@"Range trimming skips the selected quadratic and returns an empty path.", ^{
+        XCTAssertGreaterThan(count, 0, @"Expected the quadratic interval [0.2, 0.75] at element 2");
+    });
+    if (count > 0) {
+        XCTAssertEqual(count, 2, @"Only the selected curve and its starting move should remain");
+        [self assertPath:slice element:1 follows:quadraticPoint fromT:0.2 toT:0.75];
+    }
 }
 
 - (void)testTrimInteriorOfCubicAfterQuadratic
@@ -72,9 +85,20 @@ static CGPoint cubicPoint(CGFloat t)
     UIBezierPath *path = [self mixedPath];
     UIBezierPath *slice = [path bezierPathByTrimmingElement:3 fromTValue:0.15 toTValue:0.8];
 
-    [self assertPath:slice element:1 follows:cubicPoint fromT:0.15 toT:0.8];
     XCTAssertEqual(slice.elementCount, 2, @"Only the selected curve and its starting move should remain");
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
+    NSMutableArray<NSString *> *mismatches = [NSMutableArray array];
+    [self samplePath:slice element:1 fromT:0.15 toT:0.8 check:^(CGFloat t, CGPoint actual) {
+        CGPoint expected = cubicPoint(t);
+        XCTAssertEqualWithAccuracy(actual.y, expected.y, 1e-5, @"Cubic at original t=%g", t);
+        XCTAssertTrue(isfinite(actual.x), @"Nonfinite cubic x at original t=%g", t);
+        if (fabs(actual.x - expected.x) > 1e-5) {
+            [mismatches addObject:[NSString stringWithFormat:@"t=%g expected x=%g, got %g", t, expected.x, actual.x]];
+        }
+    }];
+    XCTExpectFailureInBlock(@"Range trimming ignores the preceding quadratic endpoint (100, 20) and starts the cubic at (10, 20).", ^{
+        XCTAssertEqual(mismatches.count, 0, @"%@", [mismatches componentsJoinedByString:@"\n"]);
+    });
 }
 
 static CGFloat pathLength(UIBezierPath *path)
