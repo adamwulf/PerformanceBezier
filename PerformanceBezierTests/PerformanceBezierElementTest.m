@@ -8,6 +8,30 @@
 
 #import "PerformanceBezierAbstractTest.h"
 
+static const CGFloat DirectionTolerance = 0.0001;
+
+static CGPoint EndDirection(UIBezierPath *path)
+{
+    CGFloat angle = path.tangentAtEnd;
+    return CGPointMake(cos(angle), sin(angle));
+}
+
+static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloat wrongX, CGFloat wrongY)
+{
+    XCTExpectedFailureOptions *options = [XCTExpectedFailureOptions new];
+    options.strict = YES;
+    options.issueMatcher = ^BOOL(XCTIssue *issue) {
+        return issue.type == XCTIssueTypeAssertionFailure && hypot(measured.x - wrongX, measured.y - wrongY) <= DirectionTolerance;
+    };
+    return options;
+}
+
+#define XCTAssertDirection(direction, expectedX, expectedY) do { \
+    CGPoint actual = (direction); \
+    CGPoint expected = CGPointMake(expectedX, expectedY); \
+    XCTAssertEqualWithAccuracy(hypot(actual.x - expected.x, actual.y - expected.y), 0, DirectionTolerance, @"Expected %@, got %@", NSStringFromCGPoint(expected), NSStringFromCGPoint(actual)); \
+} while (0)
+
 @interface PerformanceBezierElementTest : PerformanceBezierAbstractTest
 
 @end
@@ -58,6 +82,146 @@
 
     XCTAssertEqual(tangent.x, 0);
     XCTAssertEqual(tangent.y, -1);
+}
+
+- (void)testTangentsOnQuadraticAndCubicCurves
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addQuadCurveToPoint:CGPointMake(30, 120) controlPoint:CGPointMake(30, 0)];
+    // The quadratic derivative is (60(1-t), 240t).
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:0.25], 0.6, 0.8);
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path addCurveToPoint:CGPointMake(110, 120) controlPoint1:CGPointMake(30, 200) controlPoint2:CGPointMake(110, 200)];
+    // The cubic derivative is (480t(1-t), 240(1-2t)).
+    XCTAssertDirection([path tangentOnPathAtElement:2 andTValue:0.75], 0.6, -0.8);
+    XCTAssertDirection([path tangentOnPathAtElement:2 andTValue:1], 0, -1);
+    XCTAssertDirection(EndDirection(path), 0, -1);
+}
+
+- (void)testTangentsFromCGPath
+{
+    CGMutablePathRef line = CGPathCreateMutable();
+    CGPathMoveToPoint(line, NULL, 10, 20);
+    CGPathAddLineToPoint(line, NULL, 10, 80);
+    UIBezierPath *path = [UIBezierPath bezierPathWithCGPath:line];
+    CGPathRelease(line);
+
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"bezierPathWithCGPath: leaves tangentAtEnd at zero radians for a vertical line.", KnownDirectionFailure(endDirection, 1, 0), ^{
+        XCTAssertDirection(endDirection, 0, 1);
+    });
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0, 1);
+}
+
+- (void)testReplacingCGPathUpdatesTangents
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(70, 20)];
+    [path addLineToPoint:CGPointMake(10, 20)];
+    XCTAssertDirection(EndDirection(path), -1, 0);
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], -1, 0);
+
+    CGMutablePathRef line = CGPathCreateMutable();
+    CGPathMoveToPoint(line, NULL, 10, 80);
+    CGPathAddLineToPoint(line, NULL, 10, 20);
+    path.CGPath = line;
+    CGPathRelease(line);
+
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"Replacing CGPath resets tangentAtEnd to zero without computing the direction of the new line.", KnownDirectionFailure(endDirection, 1, 0), ^{
+        XCTAssertDirection(endDirection, 0, -1);
+    });
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0, -1);
+}
+
+- (void)testTranslationPreservesEndTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 20)];
+    [path addLineToPoint:CGPointMake(10, 80)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path applyTransform:CGAffineTransformMakeTranslation(35, -15)];
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"Translation clears tangentAtEnd even though the vertical line keeps its direction.", KnownDirectionFailure(endDirection, 1, 0), ^{
+        XCTAssertDirection(endDirection, 0, 1);
+    });
+}
+
+- (void)testNonuniformScaleChangesCurveTangents
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addQuadCurveToPoint:CGPointMake(60, 40) controlPoint:CGPointMake(20, 0)];
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], M_SQRT1_2, M_SQRT1_2);
+    XCTAssertDirection(EndDirection(path), M_SQRT1_2, M_SQRT1_2);
+
+    // Scaling takes the final control vector from (40, 40) to (60, 80).
+    [path applyTransform:CGAffineTransformMakeScale(1.5, 2)];
+    XCTAssertDirection([path tangentOnPathAtElement:1 andTValue:1], 0.6, 0.8);
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"Nonuniform scaling clears tangentAtEnd without recomputing it from the scaled control vector.", KnownDirectionFailure(endDirection, 1, 0), ^{
+        XCTAssertDirection(endDirection, 0.6, 0.8);
+    });
+}
+
+- (void)testClockwiseArcUpdatesLineTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(150, 50)];
+    [path addLineToPoint:CGPointMake(150, 100)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    // Follow the circle from its rightmost point to the bottom, heading left.
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:M_PI_2 clockwise:YES];
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"Adding a clockwise arc leaves tangentAtEnd pointing down along the preceding line.", KnownDirectionFailure(endDirection, 0, 1), ^{
+        XCTAssertDirection(endDirection, -1, 0);
+    });
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], -1, 0);
+}
+
+- (void)testCounterclockwiseArcEndTangent
+{
+    // Traversing from the bottom to the rightmost point ends heading up.
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:M_PI_2 endAngle:0 clockwise:NO];
+    CGPoint endDirection = EndDirection(path);
+    XCTExpectFailureWithOptionsInBlock(@"The arc factory leaves tangentAtEnd at zero radians for a counterclockwise arc ending upward.", KnownDirectionFailure(endDirection, 1, 0), ^{
+        XCTAssertDirection(endDirection, 0, -1);
+    });
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, -1);
+}
+
+- (void)testEndTangentFollowsClosingEdge
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(10, 10)];
+    [path addLineToPoint:CGPointMake(40, 10)];
+    [path addLineToPoint:CGPointMake(40, 50)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path closePath];
+    XCTAssertDirection(EndDirection(path), -0.6, -0.8);
+}
+
+- (void)testClosingTangentsUseTheCurrentSubpathStart
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, 50)];
+    [path addLineToPoint:CGPointMake(10, 50)];
+    [path moveToPoint:CGPointMake(100, 10)];
+    [path addLineToPoint:CGPointMake(130, 10)];
+    [path addLineToPoint:CGPointMake(100, 50)];
+    [path closePath];
+
+    // The closing edge goes up to (100, 10). The first move is directly left.
+    CGPoint closingDirection = [path tangentOnPathAtElement:5 andTValue:0.5];
+    XCTExpectFailureWithOptionsInBlock(@"The closing element tangent aims at the first move of the entire path instead of the current subpath start.", KnownDirectionFailure(closingDirection, -1, 0), ^{
+        XCTAssertDirection(closingDirection, 0, -1);
+    });
+    XCTAssertDirection(EndDirection(path), 0, -1);
 }
 
 - (void)testEndTangentAfterAddingLineToCGPath {

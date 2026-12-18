@@ -657,7 +657,8 @@ static void cacheCGPathFlags(UIBezierPath *path)
         // nothing to close
         return;
     }
-    if ([self elementAtIndex:[self elementCount] - 1].type == kCGPathElementCloseSubpath) {
+    CGPathElement lastElement = [self elementAtIndex:[self elementCount] - 1];
+    if (lastElement.type == kCGPathElementCloseSubpath) {
         // don't close the path multiple times, otherwise our cache
         // will record incorrect cachedElementCount.
         // we can't check isClosed here, as the UIBezierPath might contain
@@ -673,6 +674,10 @@ static void cacheCGPathFlags(UIBezierPath *path)
 
     UIBezierPathProperties *props = [self pathProperties];
     [props resetSubpathRangeCount];
+    CGPoint previousEnd = lastElement.points[[UIBezierPath numberOfPointsForElement:lastElement] - 1];
+    if (!CGPointEqualToPoint(previousEnd, subpathStart)) {
+        props.tangentAtEnd = [self calculateTangentBetween:subpathStart andPoint:previousEnd];
+    }
     props.isClosed = YES;
     props.knowsIfClosed = YES;
     props.lastAddedElementWasMoveTo = NO;
