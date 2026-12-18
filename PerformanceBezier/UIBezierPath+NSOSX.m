@@ -18,6 +18,12 @@
 
 static char ELEMENT_ARRAY;
 
+typedef struct {
+    __unsafe_unretained UIBezierPath *path;
+    NSInteger count;
+    BOOL lastIsMoveTo;
+} PathElementCountContext;
+
 // Copies an element for elementCacheArray, counting its block and, unless it is
 // a close element with no points, its points block in +mmpb_cacheStatistics. The public +copyCGPathElement: stays uncounted, since
 // its callers free the copy themselves.
@@ -166,27 +172,22 @@ static CGPathElement *copyElementForCache(const CGPathElement *element)
 #endif
         return props.cachedElementCount;
     }
-    NSMutableDictionary *params = [NSMutableDictionary dictionary];
-    [params setObject:[NSNumber numberWithInteger:0] forKey:@"count"];
-    [params setObject:self forKey:@"self"];
-    const void *_Nullable paramPtr = CFBridgingRetain(params);
-    CGPathApply(self.CGPath, (void *_Nullable) paramPtr, countPathElement);
-    CFRelease(paramPtr);
-    NSInteger ret = [[params objectForKey:@"count"] integerValue];
-    props.cachedElementCount = ret;
+    // CGPathApply calls back synchronously, while self is still valid.
+    PathElementCountContext context = { .path = self };
+    CGPathApply(self.CGPath, &context, countPathElement);
+    props.cachedElementCount = context.count;
     // the moveTo swizzle reads this flag only while the count is known, and
     // some changes (such as an arc with no sweep) can't tell what they appended
-    props.lastAddedElementWasMoveTo = [[params objectForKey:@"lastIsMoveTo"] boolValue];
-    return ret;
+    props.lastAddedElementWasMoveTo = context.lastIsMoveTo;
+    return context.count;
 }
 // helper function
 void countPathElement(void *info, const CGPathElement *element)
 {
-    NSMutableDictionary *params = (__bridge NSMutableDictionary *)info;
-    UIBezierPath *this = [params objectForKey:@"self"];
-    NSInteger count = [[params objectForKey:@"count"] integerValue];
-    [params setObject:[NSNumber numberWithInteger:(count + 1)] forKey:@"count"];
-    [params setObject:@(element->type == kCGPathElementMoveToPoint) forKey:@"lastIsMoveTo"];
+    PathElementCountContext *context = info;
+    UIBezierPath *this = context->path;
+    NSInteger count = context->count++;
+    context->lastIsMoveTo = element->type == kCGPathElementMoveToPoint;
     if (count == [this.elementCacheArray count]) {
         [this.elementCacheArray addObject:[NSValue valueWithPointer:copyElementForCache(element)]];
     }
