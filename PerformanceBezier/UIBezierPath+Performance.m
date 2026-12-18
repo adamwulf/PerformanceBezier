@@ -700,6 +700,13 @@ static void cacheCGPathFlags(UIBezierPath *path)
     }
     return cached;
 }
+
+static CGFloat arcEndTangent(CGFloat endAngle, BOOL clockwise)
+{
+    // In UIKit's y-down coordinates, a clockwise tangent is the end radius rotated by +π/2.
+    return remainder(endAngle + (clockwise ? M_PI_2 : -M_PI_2), 2 * M_PI);
+}
+
 - (void)swizzle_arcWithCenter:(CGPoint)center radius:(CGFloat)radius startAngle:(CGFloat)startAngle endAngle:(CGFloat)endAngle clockwise:(BOOL)clockwise
 {
     if (isInvalid(center.x) || isInvalid(center.y)) {
@@ -733,8 +740,7 @@ static void cacheCGPathFlags(UIBezierPath *path)
     props.hasLastPoint = YES;
     props.lastPoint = [self currentPoint];
     if (startAngle != endAngle && radius > 0) {
-        // In UIKit's y-down coordinates, a clockwise tangent is the end radius rotated by +π/2.
-        props.tangentAtEnd = remainder(endAngle + (clockwise ? M_PI_2 : -M_PI_2), 2 * M_PI);
+        props.tangentAtEnd = arcEndTangent(endAngle, clockwise);
     } else if (zeroSweepOnNonemptyPath && !CGPointEqualToPoint(previousPoint, props.lastPoint)) {
         // A zero-sweep arc with a distinct start adds only the connecting line.
         props.tangentAtEnd = [self calculateTangentBetween:props.lastPoint andPoint:previousPoint];
@@ -792,6 +798,15 @@ static void cacheCGPathFlags(UIBezierPath *path)
     return ret;
 }
 
++ (UIBezierPath *)swizzle_bezierPathWithArcCenter:(CGPoint)center radius:(CGFloat)radius startAngle:(CGFloat)startAngle endAngle:(CGFloat)endAngle clockwise:(BOOL)clockwise
+{
+    UIBezierPath *path = [self swizzle_bezierPathWithArcCenter:center radius:radius startAngle:startAngle endAngle:endAngle clockwise:clockwise];
+    if (startAngle != endAngle && radius > 0) {
+        path.pathProperties.tangentAtEnd = arcEndTangent(endAngle, clockwise);
+    }
+    return path;
+}
+
 + (UIBezierPath *)swizzle_bezierPathWithRect:(CGRect)rect
 {
     UIBezierPath *path = [UIBezierPath swizzle_bezierPathWithRect:rect];
@@ -841,6 +856,9 @@ static void cacheCGPathFlags(UIBezierPath *path)
 {
     @autoreleasepool {
         NSError *error = nil;
+        [UIBezierPath mmpb_swizzleClassMethod:@selector(bezierPathWithArcCenter:radius:startAngle:endAngle:clockwise:)
+                              withClassMethod:@selector(swizzle_bezierPathWithArcCenter:radius:startAngle:endAngle:clockwise:)
+                                        error:&error];
         [UIBezierPath mmpb_swizzleClassMethod:@selector(bezierPathWithRect:)
                               withClassMethod:@selector(swizzle_bezierPathWithRect:)
                                         error:&error];
