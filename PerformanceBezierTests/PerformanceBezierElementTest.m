@@ -203,10 +203,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertDirection(EndDirection(path), 0, 1);
 
     [path closePath];
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"closePath leaves tangentAtEnd pointing along the vertical edge preceding the diagonal close.", KnownDirectionFailure(endDirection, 0, 1), ^{
-        XCTAssertDirection(endDirection, -0.6, -0.8);
-    });
+    XCTAssertDirection(EndDirection(path), -0.6, -0.8);
 }
 
 - (void)testClosingTangentsUseTheCurrentSubpathStart
@@ -224,10 +221,7 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTExpectFailureWithOptionsInBlock(@"The closing element tangent aims at the first move of the entire path instead of the current subpath start.", KnownDirectionFailure(closingDirection, -1, 0), ^{
         XCTAssertDirection(closingDirection, 0, -1);
     });
-    CGPoint endDirection = EndDirection(path);
-    XCTExpectFailureWithOptionsInBlock(@"Closing the second subpath leaves tangentAtEnd pointing along the incoming diagonal.", KnownDirectionFailure(endDirection, -0.6, 0.8), ^{
-        XCTAssertDirection(endDirection, 0, -1);
-    });
+    XCTAssertDirection(EndDirection(path), 0, -1);
 }
 
 - (void)testEndTangentAfterAddingLineToCGPath {
