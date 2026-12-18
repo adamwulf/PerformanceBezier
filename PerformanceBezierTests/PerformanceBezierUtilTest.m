@@ -436,4 +436,31 @@ static void recordRectClosingEdge(void *info, const CGPathElement *element)
     }
 }
 
+static void recordCloseSubpath(void *info, const CGPathElement *element)
+{
+    if (element->type == kCGPathElementCloseSubpath) {
+        BOOL *hasClose = info;
+        *hasClose = YES;
+    }
+}
+
+- (void)testRoundedRectFactoriesIsClosedMatchesCGPathElements
+{
+    CGRect rect = CGRectMake(10, 20, 30, 40);
+    NSDictionary<NSString *, UIBezierPath *> *paths = @{
+        @"cornerRadius" : [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:5],
+        @"allCorners" : [UIBezierPath bezierPathWithRoundedRect:rect byRoundingCorners:UIRectCornerAllCorners cornerRadii:CGSizeMake(5, 5)],
+        @"topLeft" : [UIBezierPath bezierPathWithRoundedRect:rect byRoundingCorners:UIRectCornerTopLeft cornerRadii:CGSizeMake(5, 5)]
+    };
+    for (NSString *name in paths) {
+        UIBezierPath *path = paths[name];
+        BOOL hasClose = NO;
+        CGPathApply(path.CGPath, &hasClose, recordCloseSubpath);
+        UIBezierPath *reconstructed = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+
+        XCTAssertEqual(reconstructed.isClosed, hasClose, @"%@ reconstructed from CGPath", name);
+        XCTAssertEqual(path.isClosed, hasClose, @"%@ factory result", name);
+    }
+}
+
 @end
