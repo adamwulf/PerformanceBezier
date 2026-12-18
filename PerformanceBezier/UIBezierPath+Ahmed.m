@@ -128,23 +128,11 @@ static CGFloat kIdealFlatness = 0.01;
                 __block __weak void (^weak_flattenCurve)(UIBezierPath *newPath, CGPoint bez[4]);
                 void (^flattenCurve)(UIBezierPath *newPath, CGPoint bez[4]);
                 weak_flattenCurve = flattenCurve = ^(UIBezierPath *newPath, CGPoint bez[4]) {
-                    //
-                    // first, calculate the error rate for
-                    // a line segement between the start/end points
-                    // vs the curve
-
-                    CGPoint onCurve = [[self class] pointAtT:.5 forBezier:bez];
-
-                    CGFloat error1 = [[self class] distanceOfPointToLine:onCurve start:bez[0] end:bez[2]];
-                    CGFloat error2 = [[self class] distanceOfPointToLine:onCurve start:bez[0] end:bez[3]];
-                    CGFloat error = MAX(error1, error2);
-
-                    //
-                    // if that error is less than our accepted
-                    // level of error, then just add a line,
-                    //
-                    // otherwise, split the curve in half and recur
-                    if (error <= flatnessThreshold) {
+                    // The region within tolerance of the finite chord is convex, even
+                    // when the endpoints coincide. If it contains both controls, it
+                    // contains their convex hull with the endpoints and thus the curve.
+                    if ([[self class] distanceOfPointToLine:bez[1] start:bez[0] end:bez[3]] <= flatnessThreshold &&
+                        [[self class] distanceOfPointToLine:bez[2] start:bez[0] end:bez[3]] <= flatnessThreshold) {
                         [newPath addLineToPoint:bez[3]];
                         flattenedElementCount++;
                     } else {
