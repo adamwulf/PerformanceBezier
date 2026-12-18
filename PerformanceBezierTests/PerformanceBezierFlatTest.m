@@ -26,6 +26,95 @@
     XCTAssertEqualWithAccuracy([flatPath length], [testPath length], 0.5);
 }
 
+static UIBezierPath *CubicArchPath(void)
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointZero];
+    [path addCurveToPoint:CGPointMake(100, 0) controlPoint1:CGPointMake(0, 100) controlPoint2:CGPointMake(100, 100)];
+    return path;
+}
+
+- (void)testFlatteningCacheRespectsFlatnessThreshold
+{
+    UIBezierPath *expectedCoarse = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:5];
+    UIBezierPath *expectedFine = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+
+    // The cubic has speed 300 * (1 - 2t + 2t^2), giving an exact arc length of 200.
+    XCTAssertTrue(expectedCoarse.isFlat);
+    XCTAssertTrue(expectedFine.isFlat);
+    XCTAssertEqualWithAccuracy(expectedCoarse.length, 200, 5);
+    XCTAssertEqualWithAccuracy(expectedFine.length, 200, 0.1);
+    XCTAssertLessThan(expectedCoarse.length, expectedFine.length);
+
+    UIBezierPath *coarseFirst = CubicArchPath();
+    XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath));
+    XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1].CGPath, expectedFine.CGPath), @"Fine request after coarse request");
+
+    UIBezierPath *fineFirst = CubicArchPath();
+    XCTAssertTrue(CGPathEqualToPath([fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:0.1].CGPath, expectedFine.CGPath));
+    XCTAssertTrue(CGPathEqualToPath([fineFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath), @"Coarse request after fine request");
+}
+
+- (void)testFlatteningCacheRespectsDefaultFlatness
+{
+    UIBezierPath *expectedDefault = CubicArchPath().bezierPathByFlatteningPath;
+    UIBezierPath *expectedCoarse = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:5];
+    XCTAssertTrue(expectedDefault.isFlat);
+    XCTAssertEqualWithAccuracy(expectedDefault.length, 200, 0.01);
+    XCTAssertLessThan(expectedCoarse.length, expectedDefault.length);
+
+    UIBezierPath *coarseFirst = CubicArchPath();
+    XCTAssertTrue(CGPathEqualToPath([coarseFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath));
+    XCTAssertTrue(CGPathEqualToPath(coarseFirst.bezierPathByFlatteningPath.CGPath, expectedDefault.CGPath), @"Default request after coarse request");
+
+    UIBezierPath *defaultFirst = CubicArchPath();
+    XCTAssertTrue(CGPathEqualToPath(defaultFirst.bezierPathByFlatteningPath.CGPath, expectedDefault.CGPath));
+    XCTAssertTrue(CGPathEqualToPath([defaultFirst bezierPathByFlatteningPathWithFlatnessThreshold:5].CGPath, expectedCoarse.CGPath), @"Coarse request after default request");
+}
+
+- (void)testMutableFlattenedPathCopiesAreIsolated
+{
+    UIBezierPath *source = CubicArchPath();
+    UIBezierPath *expectedSource = CubicArchPath();
+    UIBezierPath *expectedFlat = [expectedSource bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+    UIBezierPath *first = [source bezierPathByFlatteningPathWithFlatnessThreshold:0.1];
+    UIBezierPath *second = [source bezierPathByFlatteningPathWithFlatnessThreshold:0.1 immutable:NO];
+
+    [first addLineToPoint:CGPointMake(130, 40)];
+    XCTAssertTrue(CGPointEqualToPoint(CGPathGetCurrentPoint(first.CGPath), CGPointMake(130, 40)));
+    XCTAssertTrue(CGPathEqualToPath(second.CGPath, expectedFlat.CGPath));
+    XCTAssertTrue(CGPathEqualToPath([source bezierPathByFlatteningPathWithFlatnessThreshold:0.1 immutable:YES].CGPath, expectedFlat.CGPath));
+
+    [second removeAllPoints];
+    XCTAssertTrue(CGPathIsEmpty(second.CGPath));
+    XCTAssertTrue(CGPointEqualToPoint(CGPathGetCurrentPoint(first.CGPath), CGPointMake(130, 40)));
+    XCTAssertTrue(CGPathEqualToPath(source.CGPath, expectedSource.CGPath));
+    XCTAssertTrue(CGPathEqualToPath([source bezierPathByFlatteningPathWithFlatnessThreshold:0.1].CGPath, expectedFlat.CGPath));
+}
+
+- (void)testFlatteningCacheInvalidatedBySourceMutation
+{
+    for (NSNumber *requestedThreshold in @[@5, @0.1]) {
+        CGFloat threshold = requestedThreshold.doubleValue;
+        UIBezierPath *source = CubicArchPath();
+        UIBezierPath *fresh = CubicArchPath();
+        UIBezierPath *before = [source bezierPathByFlatteningPathWithFlatnessThreshold:threshold];
+        UIBezierPath *expectedBefore = [CubicArchPath() bezierPathByFlatteningPathWithFlatnessThreshold:threshold];
+        [source bezierPathByFlatteningPath];
+
+        // Add a 30-40-50 line to the end of the cubic after warming both caches.
+        [source addLineToPoint:CGPointMake(130, 40)];
+        [fresh addLineToPoint:CGPointMake(130, 40)];
+        UIBezierPath *after = [source bezierPathByFlatteningPathWithFlatnessThreshold:threshold];
+        UIBezierPath *expectedAfter = [fresh bezierPathByFlatteningPathWithFlatnessThreshold:threshold];
+
+        XCTAssertTrue(CGPathEqualToPath(before.CGPath, expectedBefore.CGPath));
+        XCTAssertTrue(CGPathEqualToPath(after.CGPath, expectedAfter.CGPath), @"Threshold %@ after source mutation", requestedThreshold);
+        XCTAssertTrue(CGPointEqualToPoint(CGPathGetCurrentPoint(after.CGPath), CGPointMake(130, 40)));
+        XCTAssertEqualWithAccuracy(after.length, expectedBefore.length + 50, 0.001);
+    }
+}
+
 - (void)testFlattenQuadratic {
     UIBezierPath *testPath = [UIBezierPath bezierPath];
     [testPath moveToPoint:CGPointMake(100, 100)];
