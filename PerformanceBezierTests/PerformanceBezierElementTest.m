@@ -208,6 +208,25 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, -1);
 }
 
+- (void)testCounterclockwiseArcFactoryWrapsToOffAxisEndTangent
+{
+    // Take the long way around to the radius (30, 40), heading up and right.
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:atan2(40, 30) clockwise:NO];
+    XCTAssertDirection(EndDirection(path), 0.8, -0.6);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0.8, -0.6);
+}
+
+- (void)testFullCircleArcFactoryTangentThenLine
+{
+    // A full turn returns to (150, 100) heading down.
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+    XCTAssertDirection([path tangentOnPathAtElement:path.elementCount - 1 andTValue:1], 0, 1);
+
+    [path addLineToPoint:CGPointMake(120, 60)];
+    XCTAssertDirection(EndDirection(path), -0.6, -0.8);
+}
+
 - (void)testEndTangentFollowsClosingEdge
 {
     UIBezierPath *path = [UIBezierPath bezierPath];
