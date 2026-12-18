@@ -80,12 +80,8 @@ static XCTExpectedFailureOptions *expectAssertionOnlyIf(BOOL matchesKnownBug)
 
     XCTAssertTrue(CGPathEqualToPath(path.CGPath, self.mixedPath.CGPath));
     XCTAssertNotNil(slice);
-    NSInteger count = slice.elementCount;
-    BOOL emptySlice = slice != nil && count == 0 && CGPathIsEmpty(slice.CGPath);
-    XCTExpectFailureWithOptionsInBlock(@"Range trimming skips the selected quadratic and returns an empty path.", expectAssertionOnlyIf(emptySlice), ^{
-        XCTAssertEqual(count, 2, @"Expected a move and the quadratic interval [0.2, 0.75] at element 2");
-    });
-    if (count == 2) {
+    XCTAssertEqual(slice.elementCount, 2, @"Expected a move and the quadratic interval [0.2, 0.75] at element 2");
+    if (slice.elementCount == 2) {
         [self assertPath:slice element:1 follows:quadraticPoint fromT:0.2 toT:0.75];
     }
 }
