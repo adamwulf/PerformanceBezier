@@ -784,6 +784,10 @@ static void cacheCGPathFlags(UIBezierPath *path)
     props.isFlat = YES;
     props.knowsIfClosed = YES;
     props.isClosed = YES;
+    if (rect.size.width > 0 && rect.size.height > 0) {
+        // UIKit documents a clockwise path from the origin, so the left edge closes upward.
+        props.tangentAtEnd = -M_PI_2;
+    }
     return path;
 }
 

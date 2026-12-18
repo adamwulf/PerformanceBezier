@@ -51,6 +51,27 @@
 
 @end
 
+typedef struct {
+    CGPoint start;
+    CGPoint lastCorner;
+    BOOL closed;
+} PBRectClosingEdge;
+
+static void recordRectClosingEdge(void *info, const CGPathElement *element)
+{
+    PBRectClosingEdge *edge = info;
+    if (element->type == kCGPathElementMoveToPoint) {
+        edge->start = edge->lastCorner = element->points[0];
+    } else if (element->type == kCGPathElementAddLineToPoint) {
+        // UIKit may draw the line back to the start explicitly before closing.
+        if (!CGPointEqualToPoint(element->points[0], edge->start)) {
+            edge->lastCorner = element->points[0];
+        }
+    } else if (element->type == kCGPathElementCloseSubpath) {
+        edge->closed = YES;
+    }
+}
+
 @implementation PerformanceBezierUtilTest {
     BOOL _failOnWarnings;
 }
@@ -65,6 +86,20 @@
         issue = failure;
     }
     [super recordIssue:issue];
+}
+
+- (void)testRectFactoryTangentAtEndMatchesClosingEdge
+{
+    UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectMake(10, 20, 30, 40)];
+    PBRectClosingEdge edge = {0};
+    CGPathApply(path.CGPath, &edge, recordRectClosingEdge);
+    if (!edge.closed || CGPointEqualToPoint(edge.start, edge.lastCorner)) {
+        XCTFail(@"Expected a rectangle with a nonzero closing edge");
+        return;
+    }
+
+    CGFloat expected = atan2(edge.start.y - edge.lastCorner.y, edge.start.x - edge.lastCorner.x);
+    XCTAssertEqualWithAccuracy(path.tangentAtEnd, expected, 0.0001);
 }
 
 - (void)testSetCGPathReplacesCachedGeometry
