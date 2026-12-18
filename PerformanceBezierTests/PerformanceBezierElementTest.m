@@ -1043,6 +1043,31 @@ static XCTExpectedFailureOptions *KnownDirectionFailure(CGPoint measured, CGFloa
     [self assertCachesOfPathMatchCGPath:path];
 }
 
+- (void)testZeroSweepArcUpdatesConnectingLineTangent
+{
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(200, 50)];
+    [path addLineToPoint:CGPointMake(200, 100)];
+    XCTAssertDirection(EndDirection(path), 0, 1);
+
+    [path addArcWithCenter:CGPointMake(100, 100) radius:50 startAngle:0 endAngle:0 clockwise:YES];
+
+    // UIKit draws only the leftward connecting line to the arc's start.
+    UIBezierPath *fresh = [UIBezierPath bezierPathWithCGPath:path.CGPath];
+    XCTAssertEqual([fresh elementCount], 3);
+    if ([fresh elementCount] != 3) {
+        return;
+    }
+    CGPathElement connector = [fresh elementAtIndex:2];
+    XCTAssertEqual(connector.type, kCGPathElementAddLineToPoint);
+    if (connector.type != kCGPathElementAddLineToPoint) {
+        return;
+    }
+    XCTAssertTrue(CGPointEqualToPoint(connector.points[0], CGPointMake(150, 100)));
+    XCTAssertDirection([fresh tangentOnPathAtElement:2 andTValue:1], -1, 0);
+    XCTAssertDirection(EndDirection(path), -1, 0);
+}
+
 - (void)testMoveReplacingTheOnlyMoveOfACGPathUpdatesFirstPoint
 {
     CGMutablePathRef cgPath = CGPathCreateMutable();
