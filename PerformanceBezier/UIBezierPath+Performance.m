@@ -20,6 +20,10 @@ static char BEZIER_PROPERTIES;
 
 #define isInvalid(x) isnan(x) || isinf(x)
 
+@interface UIBezierPathProperties (Appending)
+- (void)prepareForAppendingProperties:(UIBezierPathProperties *)other toEmptyPath:(BOOL)wasEmpty;
+@end
+
 @implementation UIBezierPath (Performance)
 
 - (void)resetPathProperties
@@ -737,38 +741,10 @@ static void cacheCGPathFlags(UIBezierPath *path)
 }
 - (void)swizzle_appendPath:(UIBezierPath *)bezierPath
 {
-    if ([bezierPath isEmpty]) {
-        [self swizzle_appendPath:bezierPath];
-        return;
-    }
-    UIBezierPathProperties *props = [self pathProperties];
-    [props resetSubpathRangeCount];
-    props.bounds = CGRectNull;
-    props.lastAddedElementWasMoveTo = NO;
-    UIBezierPathProperties *bezierPathProps = [bezierPath pathProperties];
-    props.bezierPathByFlatteningPath = nil;
-    BOOL isEmpty = [self isEmpty];
-    if ((isEmpty && bezierPathProps.isFlat) || (props.isFlat && bezierPathProps.isFlat)) {
-        props.isFlat = YES;
-    } else {
-        props.isFlat = NO;
-    }
-    if (isEmpty) {
-        // the appended path's start becomes the first point; -firstPoint finds it
-        props.hasFirstPoint = NO;
-    }
-    // isClosed means any subpath is closed, so either path can establish it.
-    if (bezierPathProps.knowsIfClosed && bezierPathProps.isClosed) {
-        props.isClosed = YES;
-        props.knowsIfClosed = YES;
-    } else if (!bezierPathProps.knowsIfClosed) {
-        props.knowsIfClosed = props.knowsIfClosed && props.isClosed;
+    if (![bezierPath isEmpty]) {
+        [[self pathProperties] prepareForAppendingProperties:[bezierPath pathProperties] toEmptyPath:[self isEmpty]];
     }
     [self swizzle_appendPath:bezierPath];
-    props.hasLastPoint = bezierPathProps.hasLastPoint;
-    props.lastPoint = bezierPathProps.lastPoint;
-    props.tangentAtEnd = bezierPathProps.tangentAtEnd;
-    props.cachedElementCount = 0;
 }
 - (UIBezierPath *)swizzle_copy
 {

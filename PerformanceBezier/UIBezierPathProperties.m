@@ -183,6 +183,39 @@ static inline NSInteger initialCacheSizeForElementIndex(NSInteger index, NSInteg
     lock = nil;
 }
 
+// Both caches belong to this class. Copy their state without dispatching
+// individual getters and setters for every field on each append.
+- (void)prepareForAppendingProperties:(UIBezierPathProperties *)other toEmptyPath:(BOOL)wasEmpty
+{
+    if (!other) {
+        return;
+    }
+    [self resetSubpathRangeCount];
+    bounds = CGRectNull;
+    _lastAddedElementWasMoveTo = NO;
+    bezierPathByFlatteningPath = nil;
+    isFlat = (wasEmpty || isFlat) && other->isFlat;
+    if (wasEmpty) {
+        hasFirstPoint = NO;
+    }
+
+    // A single closed subpath makes the whole path closed. An unknown
+    // suffix can invalidate a known open result, but never a closed one.
+    if (other->knowsIfClosed) {
+        if (other->isClosed) {
+            isClosed = YES;
+            knowsIfClosed = YES;
+        }
+    } else if (!isClosed) {
+        knowsIfClosed = NO;
+    }
+
+    hasLastPoint = other->hasLastPoint;
+    lastPoint = other->lastPoint;
+    tangentAtEnd = other->tangentAtEnd;
+    cachedElementCount = 0;
+}
+
 #pragma mark - Element Length Cache
 
 /// Returns -1 if we do not have cached information for this element that matches the input acceptableError
